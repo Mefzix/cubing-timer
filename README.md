@@ -1,31 +1,43 @@
-# Cubing Timer
+<img src="assets/banner.svg" alt="Cubing Timer. Scramble. Solve. Get faster. All in one HTML file." width="100%">
 
-A speedcubing timer for your computer, made mainly for 2x2 and 3x3. It is a single HTML file with nothing to install, and it works offline.
+<p align="center">
+  <a href="https://github.com/Mefzix/cubing-timer/releases/latest/download/index.html"><img src="assets/download.svg" alt="Download the timer" height="46"></a>
+</p>
 
-## How to use it
+<p align="center"><b>No install. No account. Works offline.</b></p>
 
-1. Download `index.html`.
-2. Double-click it to open it in your browser.
-3. Hold space, let go to start, and press any key to stop.
+![The timer with a 3x3 scramble and a picture of the scrambled cube](assets/timer.jpg)
 
-Your times are saved in your own browser and are not sent anywhere. Use **Settings > Export** to make a backup.
+## Features
 
-## What it does
+<img src="assets/features.svg" alt="Fair scrambles: every 2x2 and 3x3 position is equally likely, with a preview. Real timing: ao5, ao12, session bests, +2, DNF and 15-second inspection. Progress: a graph of your times and a calendar of your practice days. Trainer: drills OLL, PBL and PLL, and repeats the cases you are slow at. Tutorial: Ortega for 2x2 and beginner CFOP for 3x3, with pictures. Themes: your colors, or a picture, GIF or video with matching colors." width="100%">
 
-- **Scrambles:** random-state scrambles for 2x2 and 3x3, with a picture of the scrambled cube. Random-move scrambles for 4x4 to 7x7, Pyraminx and Skewb.
-- **Times:** ao5, ao12, session bests, +2 and DNF, and optional 15-second inspection with warnings.
-- **Progress:** a graph of your times and a calendar of the days you solved.
-- **Tutorial:** Ortega for 2x2 and beginner CFOP for 3x3, with pictures.
-- **Trainer:** drills OLL, PBL and PLL cases, and shows your slow ones more often.
-- **Themes:** your own colors, or a picture, GIF or video background with matching colors.
+It also has random-move scrambles for 4x4 to 7x7, Pyraminx and Skewb.
 
-## Shortcuts for the last solve
+| Trainer | Tutorial |
+| --- | --- |
+| ![The trainer drilling one case](assets/trainer.jpg) | ![The tutorial with pictures of each case](assets/tutorial.jpg) |
+
+## Get started
+
+1. **[Download the timer](https://github.com/Mefzix/cubing-timer/releases/latest/download/index.html)** and double-click the file to open it in your browser.
+2. **Hold <kbd>Space</kbd>**, then let go to start.
+3. **Press any key** to stop. The next scramble is ready.
+
+Your times stay in your own browser and are not sent anywhere. Use **Settings > Export** to make a backup.
+
+## Shortcuts
 
 | Key | Action |
 | --- | --- |
-| `2` | +2 |
-| `D` | DNF |
-| `Delete` | Remove |
-| `Z` | Undo a removal |
+| <kbd>Space</kbd> | Start the timer |
+| <kbd>2</kbd> | Add +2 to the last solve |
+| <kbd>D</kbd> | Mark the last solve as DNF |
+| <kbd>Delete</kbd> | Remove the last solve |
+| <kbd>Z</kbd> | Undo a removal |
+
+## Built with
+
+Plain HTML, CSS and JavaScript, with no libraries. The 2x2 and 3x3 solver that makes the scrambles is written from scratch. Made by [Rheyniel Santos](https://github.com/Mefzix) together with Claude Code.
 
 The timer is designed for a computer, not a phone.
