@@ -1,0 +1,1842 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cubing timer</title>
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill='%2314181d' d='M0 0h16v16H0z'/%3E%3Cpath fill='%231f9d4d' d='M1 1h4v4h-4z'/%3E%3Cpath fill='%23ffffff' d='M6 1h4v4h-4z'/%3E%3Cpath fill='%23d92b2b' d='M11 1h4v4h-4z'/%3E%3Cpath fill='%23ffd52e' d='M1 6h4v4h-4z'/%3E%3Cpath fill='%231f62c9' d='M6 6h4v4h-4z'/%3E%3Cpath fill='%23f58220' d='M11 6h4v4h-4z'/%3E%3Cpath fill='%23ffffff' d='M1 11h4v4h-4z'/%3E%3Cpath fill='%23d92b2b' d='M6 11h4v4h-4z'/%3E%3Cpath fill='%231f9d4d' d='M11 11h4v4h-4z'/%3E%3C/svg%3E">
+<style>
+:root {
+  color-scheme: light dark;
+  --bg: light-dark(#f3f3f3, #191919);
+  --panel: light-dark(#ffffff, #232323);
+  --raised: color-mix(in srgb, var(--panel) 92%, var(--text));
+  --text: light-dark(#1a1a1a, #ececec);
+  --muted: light-dark(#626262, #a0a0a0);
+  --line: light-dark(#d4d4d4, #3a3a3a);
+  --edge: color-mix(in srgb, var(--line) 78%, var(--text));   /* control outlines, one step stronger than rules */
+  --hold: light-dark(#c62828, #f0625a);
+  --ready: light-dark(#16803c, #45c26f);
+  --series: light-dark(#257de0, #338ced);
+  --select: var(--text);      /* selected buttons */
+  --onselect: var(--panel);
+  --digits: Bahnschrift, "DIN Alternate", "Roboto Condensed", system-ui, sans-serif;
+  --mono: Consolas, "Cascadia Mono", ui-monospace, monospace;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body {
+  margin: 0; height: 100dvh; display: grid; grid-template: 52px minmax(0, 1fr) / 272px minmax(0, 1fr);
+  background: var(--bg); color: var(--text); font: 14px/1.4 "Segoe UI", system-ui, sans-serif;
+}
+
+/* Controls */
+button, select, input { font: inherit; color: inherit; }
+button, select {
+  background: var(--raised); border: 1px solid var(--edge); border-radius: 3px;
+  padding: 0 12px; height: 32px; cursor: pointer; box-shadow: 0 1px 0 rgb(0 0 0 / .18);
+}
+select { min-width: 0; padding: 0 8px; }
+option { background: var(--panel); color: var(--text); }
+button:hover, select:hover { background: color-mix(in srgb, var(--raised) 88%, var(--text)); }
+button:active { background: var(--line); box-shadow: none; }
+button:disabled { opacity: .4; cursor: default; }
+:focus-visible { outline: 2px solid var(--series); outline-offset: 1px; }
+button[aria-pressed=true], select.on { background: var(--select); border-color: var(--select); color: var(--onselect); font-weight: 600; }
+.row { display: flex; gap: 8px; align-items: center; }
+.seg { display: inline-flex; }
+.seg > * { border-radius: 0; margin-left: -1px; }
+.seg > :first-child { border-radius: 3px 0 0 3px; margin-left: 0; }
+.seg > :last-child { border-radius: 0 3px 3px 0; }
+.push { margin-left: auto; }
+.dim { color: var(--muted); }
+.danger { color: var(--hold); }
+
+/* Frame: panels are docked to the window and divided by rules */
+header {
+  grid-column: 1 / -1; display: flex; align-items: center; gap: 8px; padding: 0 12px;
+  background: var(--panel); border-bottom: 1px solid var(--line);
+}
+aside { display: flex; flex-direction: column; min-height: 0; background: var(--panel); border-right: 1px solid var(--line); }
+#session { margin: 12px; font-weight: 600; }
+table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+th { color: var(--muted); font-weight: 400; font-size: 13px; }
+th, td { text-align: right; padding: 5px 12px; }
+th:first-child, td:first-child { text-align: left; color: var(--muted); }
+#stats { border-top: 1px solid var(--line); }
+#stats td { border-top: 1px solid var(--line); font-size: 15px; }
+#stats td:nth-child(2) { font-weight: 600; }
+#listwrap { flex: 1; overflow-y: auto; min-height: 0; border-top: 1px solid var(--edge); scrollbar-width: thin; scrollbar-color: var(--edge) transparent; }
+#listwrap thead th { position: sticky; top: 0; background: var(--raised); box-shadow: 0 1px 0 var(--line); }
+#list tr:nth-child(even) { background: color-mix(in srgb, var(--text) 4%, transparent); }
+#list td { padding-block: 0; }
+#list td:nth-child(2) { padding: 0; }
+#list button { border: 0; border-radius: 0; background: none; box-shadow: none; width: 100%; height: 27px; text-align: right; font-weight: 600; }
+#list button:hover { text-decoration: underline; text-underline-offset: 3px; }
+.empty { color: var(--muted); padding: 12px; margin: 0; }
+
+main { display: grid; grid-template-rows: auto minmax(0, 1fr); position: relative; }
+.scramblebar {
+  display: grid; grid-template-columns: 1fr auto; gap: 16px; align-items: center; padding: 14px 12px 14px 24px;
+  background: var(--panel); border-bottom: 1px solid var(--line);
+}
+#scramble { margin: 0; font: clamp(18px, 2.1vw, 28px)/1.45 var(--mono); max-height: 32vh; overflow-y: auto; }
+#scramble.long { font-size: clamp(14px, 1.35vw, 18px); }
+#scramble span { display: inline-block; }
+#pad {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; padding-bottom: 60px;
+  touch-action: none; user-select: none; -webkit-user-select: none;
+}
+#time { font: 500 clamp(88px, 17vw, 240px)/.95 var(--digits); font-variant-numeric: tabular-nums; color: var(--timer, var(--text)); transition: transform .18s ease-out; }
+@media (prefers-reduced-motion: reduce) { #time { transition: none; } }
+[data-state=hold] #time { color: var(--hold); }
+[data-state=ready] #time { color: var(--ready); }
+[data-state=inspect] #time, [data-state=arm] #time { color: var(--series); }
+#averages { display: flex; gap: 28px; font-size: 20px; color: var(--muted); font-variant-numeric: tabular-nums; }
+#averages b { color: var(--text); font-weight: 600; margin-left: 6px; }
+#hint { color: var(--muted); min-height: 1.4em; }
+#pb { height: 30px; }   /* always takes its space, so the clock never jumps */
+#pb span { display: inline-block; padding: 0 12px; line-height: 30px; border-radius: 2px; background: var(--select); color: var(--onselect); font-size: 15px; font-weight: 600; }
+body:not([data-state=idle], [data-state=stopped]) #pb { visibility: hidden; }
+kbd { font: inherit; font-size: 13px; padding: 1px 6px; border: 1px solid var(--edge); border-radius: 3px; background: var(--raised); }
+.keys { display: flex; flex-wrap: wrap; gap: 4px 14px; justify-content: flex-end; color: var(--muted); }
+#net {
+  position: absolute; right: 0; bottom: 0; width: clamp(180px, 21vw, 280px); height: auto; padding: 12px;
+  background: var(--panel); border: solid var(--line); border-width: 1px 0 0 1px;
+}
+
+/* Only the clock matters during a solve. */
+[data-state=run] :is(header, aside, .scramblebar, #averages, #net), body:not([data-state=idle]) #quick { visibility: hidden; }
+
+/* Background picture: tinted just enough to keep the clock readable */
+#backdrop { position: fixed; inset: 0; z-index: -1; background: center / cover no-repeat; }
+#backdrop > * { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+#backdrop::after { content: ""; position: absolute; inset: 0; opacity: var(--tint, .6);
+  background: radial-gradient(ellipse 62% 62% at calc(50% + 136px) 54%, var(--bg) 50%, color-mix(in srgb, var(--bg) 50%, transparent) 100%); }
+.pic :is(#time, #averages, #hint) { text-shadow: 0 0 2px var(--bg), 0 0 .3em var(--bg); }
+.pic :is(header, aside, .scramblebar, #net) { background: color-mix(in srgb, var(--panel) 90%, transparent); }
+.pic :is(#averages, #hint) { color: var(--text); }
+#themes::backdrop { background: rgb(0 0 0 / .2); }
+
+[data-state=run] #backdrop::after { background: radial-gradient(ellipse 62% 62% at center, var(--bg) 50%, color-mix(in srgb, var(--bg) 50%, transparent) 100%); }
+/* A video or GIF stays bright around the edges; only the part behind the clock is tinted. */
+.moving #backdrop::after { background: radial-gradient(ellipse 48% 48% at calc(50% + 136px) 54%, var(--bg) 55%, color-mix(in srgb, var(--bg) 12%, transparent) 100%); }
+.moving[data-state=run] #backdrop::after { background: radial-gradient(ellipse 48% 48% at center, var(--bg) 50%, color-mix(in srgb, var(--bg) 5%, transparent) 100%); }
+.moving :is(header, aside, .scramblebar, #net) { background: color-mix(in srgb, var(--panel) 82%, transparent); }
+
+/* Windows */
+dialog {
+  padding: 0; border: 1px solid var(--edge); border-radius: 4px; background: var(--panel); color: var(--text);
+  width: min(440px, 94vw); box-shadow: 0 12px 40px rgb(0 0 0 / .45); outline: 0;
+}
+dialog::backdrop { background: rgb(0 0 0 / .55); }
+.head { display: flex; align-items: center; gap: 8px; padding: 10px 10px 10px 16px; background: var(--raised); border-bottom: 1px solid var(--line); }
+.head h2 { margin: 0 auto 0 0; font-size: 16px; font-weight: 600; }
+.body { padding: 16px; }
+h3 { margin: 0; font-size: 14px; font-weight: 600; }
+#dTime { font: 500 52px/1 var(--digits); }
+#dScramble { font: 16px/1.5 var(--mono); margin: 14px 0 18px; overflow-wrap: break-word; }
+
+:is(#settings, #themes) .body { padding: 0; }
+:is(#settings, #themes) .line { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 48px; padding: 0 16px; border-bottom: 1px solid var(--line); }
+:is(#settings, #themes) .line:last-child { border: 0; }
+:is(#settings, #themes) input[type=checkbox] { width: 18px; height: 18px; accent-color: var(--series); }
+#colors input { width: 56px; height: 28px; padding: 2px; border: 1px solid var(--edge); border-radius: 3px; background: none; cursor: pointer; }
+
+#themes { width: min(520px, 94vw); }
+#themeList { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; padding: 14px 16px; max-height: 262px; overflow-y: auto; border-bottom: 1px solid var(--line); }
+.theme { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
+.theme .use { grid-column: 1 / -1; height: 82px; padding: 0; background: center / cover no-repeat; font: 500 28px/1 var(--digits); overflow: hidden; }
+.theme .use:hover { border-color: var(--text); }
+.theme .use[aria-pressed=true] { outline: 2px solid var(--select); outline-offset: 1px; }
+.theme .use i { font-style: normal; padding: 5px 10px; border-radius: 2px; }
+.theme .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 28px; }
+.theme .del { height: 22px; padding: 0 6px; border: 0; background: none; box-shadow: none; color: var(--muted); font-size: 13px; }
+.theme .del:hover { color: var(--hold); text-decoration: underline; }
+
+/* One fixed size: only the lesson scrolls, and its scrollbar always has its place, so nothing moves between pages. */
+#tutorial { width: min(880px, 95vw); height: min(740px, 92vh); max-height: none; overflow: hidden; }
+#tutorial[open] { display: flex; flex-direction: column; }
+#tutorial .head, #steps { flex: none; }
+#steps { display: grid; grid-template-columns: repeat(4, 1fr); padding: 10px 16px; border-bottom: 1px solid var(--line); }
+#lesson { flex: 1; min-height: 0; padding: 0; overflow-y: scroll; outline: none; }
+#lesson h3.part { margin: 0; padding: 12px 16px 0; border-top: 1px solid var(--line); font-size: 16px; }
+#lesson > p { margin: 0; padding: 14px 16px; max-width: 78ch; font-size: 15px; line-height: 1.5; }
+.cases { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.case { display: flex; gap: 14px; padding: 14px 16px; border-top: 1px solid var(--line); }
+.case:nth-child(odd) { border-right: 1px solid var(--line); }
+.case figure { margin: 0; flex: none; width: 92px; text-align: center; font-size: 12px; color: var(--muted); }
+.case svg { display: block; width: 100%; }
+.case p { margin: 3px 0 8px; color: var(--muted); }
+.case code { display: block; font: 600 17px/1.4 var(--mono); }
+.case small { display: block; margin-top: 6px; font-size: 12px; color: var(--muted); }
+.case small span { font-family: var(--mono); }
+
+/* Trainer: one fixed size as well. The answer always keeps its place, so showing it moves nothing. */
+#trainer { width: min(880px, 95vw); height: min(620px, 92vh); max-height: none; overflow: hidden; }
+#trainer[open] { display: flex; flex-direction: column; }
+#trainer .head, #drills { flex: none; }
+#drills { display: grid; grid-template-columns: repeat(4, 1fr); padding: 10px 16px; border-bottom: 1px solid var(--line); }
+#trainer .body { flex: 1; min-height: 0; padding: 0; display: grid; grid-template-columns: 264px minmax(0, 1fr); }
+#caseList { overflow-y: auto; border-right: 1px solid var(--line); }
+#caseList label { display: grid; grid-template-columns: 18px minmax(0, 1fr) auto; gap: 10px; align-items: center; min-height: 44px; padding: 4px 16px; border-bottom: 1px solid var(--line); cursor: pointer; }
+#caseList label:hover { background: var(--raised); }
+#caseList input { width: 16px; height: 16px; margin: 0; accent-color: var(--series); }
+#caseList b { font-weight: 600; font-variant-numeric: tabular-nums; text-align: right; }
+#caseList small { display: block; color: var(--muted); font-weight: 400; }
+#caseList .empty { font-size: 13px; }
+#drill { display: grid; grid-template-rows: 104px minmax(0, 1fr) 138px auto; min-height: 0; }
+#drill > .setup { padding: 12px 16px; border-bottom: 1px solid var(--line); }
+#setup { margin: 4px 0 0; font: 20px/1.4 var(--mono); }
+#setup span { display: inline-block; }
+#drillPad { display: flex; flex-direction: column; align-items: center; justify-content: center; user-select: none; }
+#drillTime { font: 500 96px/1 var(--digits); font-variant-numeric: tabular-nums; }
+[data-state=hold] #drillTime { color: var(--hold); }
+[data-state=ready] #drillTime { color: var(--ready); }
+#drillHint { margin: 8px 0 0; min-height: 1.4em; color: var(--muted); }
+#answer { overflow: hidden; }
+#answer .case { border-right: 0; padding-block: 10px; }
+#drillButtons { padding: 12px 16px; border-top: 1px solid var(--line); }
+
+#progress { width: min(1000px, 95vw); }
+#progress .body { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); padding: 0; }
+#progress section { padding: 14px 16px 16px; }
+#progress section + section { border-left: 1px solid var(--line); }
+#graph[hidden] + section { grid-column: 1 / -1; border: 0; }
+#progress section > .row { height: 32px; }
+.key { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: 13px; margin-left: 6px; }
+.key i { width: 14px; height: 2px; background: var(--series); }
+.key i.dot { width: 6px; height: 6px; border-radius: 50%; background: var(--muted); }
+#chartBox { position: relative; margin-top: 12px; }
+#chart { display: block; width: 100%; height: 340px; }
+#chart text { fill: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+#tip {
+  position: absolute; top: 0; pointer-events: none; white-space: pre; font-size: 13px;
+  background: var(--bg); border: 1px solid var(--edge); border-radius: 2px; padding: 6px 9px;
+}
+#month { min-width: 8.5em; text-align: center; }
+#calendar { display: grid; grid-template-columns: repeat(7, 1fr); margin-top: 12px; border-left: 1px solid var(--line); }
+#calendar span { height: 46px; border: solid var(--line); border-width: 0 1px 1px 0; }
+#calendar .wd { height: auto; padding-bottom: 5px; border-right-color: transparent; text-align: center; color: var(--muted); font-size: 12px; margin-left: -1px; background: var(--panel); }
+#calendar button {
+  height: 46px; padding: 3px 6px; background: none; box-shadow: none; border: solid var(--line); border-width: 0 1px 1px 0; border-radius: 0;
+  text-align: left; line-height: 1.25; font-size: 12px; color: var(--muted);
+}
+#calendar button:disabled { opacity: 1; }
+#calendar button[data-day] { color: var(--text); background: color-mix(in srgb, var(--series) calc(var(--level) * 11%), var(--panel)); }
+#calendar button[data-day]:hover { box-shadow: inset 0 0 0 1px var(--text); }
+#calendar button.today { box-shadow: inset 0 0 0 2px var(--muted); }
+#calendar b { display: block; text-align: right; font-size: 15px; }
+#calendar button.today:disabled { font-weight: 600; color: var(--text); }
+#dayInfo { min-height: 2.8em; margin: 12px 0 0; }
+@media (max-width: 820px) {
+  #progress .body { grid-template-columns: minmax(0, 1fr); }
+  #progress section + section { border: 0; border-top: 1px solid var(--line); }
+}
+</style>
+</head>
+<body data-state="idle">
+<div id="backdrop" hidden><video id="film" muted loop playsinline hidden></video><img id="gif" alt="" hidden></div>
+<header>
+  <div class="seg" id="puzzles">
+    <button data-ev="222">2x2</button><button data-ev="333">3x3</button><select id="event" aria-label="Other puzzles"></select>
+  </div>
+  <button id="openProgress" class="push">Progress</button>
+  <button id="openTutorial">Tutorial</button>
+  <button id="openTrainer">Trainer</button>
+  <button id="openThemes">Themes</button>
+  <button id="openSettings">Settings</button>
+</header>
+
+<aside>
+  <select id="session" aria-label="Session"></select>
+  <table id="stats"></table>
+  <div id="listwrap">
+    <table>
+      <thead><tr><th>#</th><th>Time</th><th>ao5</th></tr></thead>
+      <tbody id="list"></tbody>
+    </table>
+    <p class="empty" id="empty">No solves in this session yet.</p>
+  </div>
+</aside>
+
+<main>
+  <div class="scramblebar">
+    <p id="scramble"></p>
+    <button id="next">New scramble</button>
+  </div>
+  <div id="pad">
+    <div id="pb" aria-live="polite"></div>
+    <div id="time" role="timer">0.00</div>
+    <div id="averages"></div>
+    <div class="seg" id="quick" hidden><button data-p="2" title="Shortcut: 2">+2</button><button data-p="-1" title="Shortcut: D">DNF</button><button id="deleteLast" title="Shortcut: Delete">Delete</button></div>
+    <div id="hint"></div>
+  </div>
+  <svg id="net" role="img" aria-label="Scrambled cube"></svg>
+</main>
+
+<dialog id="detail" autofocus aria-labelledby="dDate">
+  <div class="head"><h2 id="dDate"></h2><button id="dClose">Close</button></div>
+  <div class="body">
+    <div id="dTime"></div>
+    <p id="dScramble"></p>
+    <div class="row" id="dPenalty">
+      <div class="seg"><button data-p="0">OK</button><button data-p="2">+2</button><button data-p="-1">DNF</button></div>
+      <button id="dDelete" class="danger push">Delete solve</button>
+    </div>
+  </div>
+</dialog>
+
+<dialog id="progress" autofocus aria-labelledby="pTitle">
+  <div class="head">
+    <h2 id="pTitle">Progress</h2>
+    <select id="pPuzzle" aria-label="Puzzle"></select>
+    <button id="closeProgress">Close</button>
+  </div>
+  <div class="body">
+    <section id="graph">
+      <div class="row">
+        <h3>Times</h3>
+        <span class="key"><i class="dot"></i>single</span><span class="key"><i></i>ao5</span>
+        <select id="pRange" class="push" aria-label="How many solves">
+          <option value="50">Last 50</option><option value="200">Last 200</option><option value="0">All</option>
+        </select>
+      </div>
+      <div id="chartBox"><svg id="chart" tabindex="0" role="img" aria-label="Graph of solve times. Use the arrow keys to read each solve."></svg><div id="tip" hidden></div></div>
+      <p class="empty" id="noGraph">Your graph starts after two solves, with at least one that is not a DNF.</p>
+    </section>
+    <section>
+      <div class="row">
+        <h3>Days you solved</h3>
+        <button id="prevMonth" class="push" aria-label="Previous month">‹</button><span id="month"></span><button id="nextMonth" aria-label="Next month">›</button>
+      </div>
+      <div id="calendar"></div>
+      <p id="dayInfo" class="dim" aria-live="polite"></p>
+    </section>
+  </div>
+</dialog>
+
+<dialog id="themes" autofocus aria-labelledby="tTitle">
+  <div class="head"><h2 id="tTitle">Themes</h2><button id="saveTheme">Save current look</button><button id="closeThemes">Close</button></div>
+  <div id="themeList"></div>
+  <div class="body">
+    <div class="line"><span>Background picture or video</span><div class="row"><button id="removePicture" hidden>Remove</button><button id="choosePicture">Choose file</button></div></div>
+    <input type="file" id="pictureFile" accept="image/png,image/jpeg,image/webp,image/gif,video/*" hidden>
+    <label class="line" id="matchLine">Match colors to background <input type="checkbox" id="match"></label>
+    <div id="colors">
+      <label class="line">Background color <input type="color" data-c="bg"></label>
+      <label class="line">Text <input type="color" data-c="text"></label>
+      <label class="line">Timer <input type="color" data-c="timer"></label>
+    </div>
+    <div class="line"><span>All colors</span><button id="resetColors">Reset colors</button></div>
+  </div>
+</dialog>
+
+<dialog id="tutorial" autofocus aria-labelledby="uTitle">
+  <div class="head">
+    <h2 id="uTitle">Tutorial</h2>
+    <div class="seg" id="guides"><button data-guide="222">2x2 Ortega</button><button data-guide="333">3x3 CFOP</button></div>
+    <button id="closeTutorial">Close</button>
+  </div>
+  <div class="seg" id="steps"></div>
+  <div class="body" id="lesson" tabindex="0"></div>
+</dialog>
+
+<dialog id="trainer" tabindex="-1" autofocus aria-labelledby="nTitle" data-state="idle">
+  <div class="head">
+    <h2 id="nTitle">Trainer</h2>
+    <div class="seg" id="drillPuzzles"><button data-puzzle="222">2x2</button><button data-puzzle="333">3x3</button></div>
+    <button id="closeTrainer">Close</button>
+  </div>
+  <div class="seg" id="drills"></div>
+  <div class="body">
+    <div id="caseList"></div>
+    <div id="drill">
+      <div class="setup"><span class="dim">Set up: start solved, with yellow on top and white on the bottom</span><p id="setup"></p></div>
+      <div id="drillPad"><div id="drillTime" role="timer">0.00</div><p id="drillHint" aria-live="polite"></p></div>
+      <div id="answer"></div>
+      <div class="row" id="drillButtons"><button id="showAnswer">Show answer</button><button id="dropTime">Remove this time</button><button id="nextCase" class="push">Next case</button></div>
+    </div>
+  </div>
+</dialog>
+
+<dialog id="settings" autofocus aria-labelledby="cTitle">
+  <div class="head"><h2 id="cTitle">Settings</h2><button id="closeSettings">Close</button></div>
+  <div class="body">
+    <label class="line">15s inspection <input type="checkbox" id="inspection"></label>
+    <label class="line">Warning at 8 and 12 seconds <select id="warn"><option value="beep">Beep</option><option value="voice">Voice</option><option value="off">Off</option></select></label>
+    <div class="line"><span>Last solve</span><span class="keys"><span><kbd>2</kbd> +2</span><span><kbd>D</kbd> DNF</span><span><kbd>Delete</kbd> remove</span><span><kbd>Z</kbd> undo</span></span></div>
+    <div class="line"><span>This session</span><div class="row"><button id="renameSession">Rename</button><button id="deleteSession" class="danger">Delete</button></div></div>
+    <div class="line"><span>Another session</span><button id="newSession">Start new session</button></div>
+    <div class="line"><span>Backup</span><div class="row"><button id="export">Export</button><button id="import">Import</button></div></div>
+    <input type="file" id="file" accept=".json,application/json" hidden>
+  </div>
+</dialog>
+
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const rnd = n => Math.floor(Math.random() * n);
+
+/* ---------- Scrambles ---------- */
+const EVENTS = {
+  '333': ['3x3', 3, 20], '222': ['2x2', 2, 10], '444': ['4x4', 4, 44], '555': ['5x5', 5, 60],
+  '666': ['6x6', 6, 80], '777': ['7x7', 7, 100], 'pyra': ['Pyraminx', 0, 9], 'skewb': ['Skewb', 0, 9],
+};
+const AXIS = { R: 0, L: 0, U: 1, D: 1, F: 2, B: 2 };
+
+function moveSet(n) {
+  if (n === 2) return ['U', 'R', 'F'];
+  const all = [...'URFDLB'], half = [...'URF'], out = [...all];
+  // On even cubes the middle-width turn is only needed from one side.
+  for (let w = 2; w <= n / 2; w++)
+    out.push(...(w * 2 === n ? half : all).map(f => (w > 2 ? w : '') + f + 'w'));
+  return out;
+}
+
+// shortcut: random moves, used for every puzzle except 2x2 and 3x3, which get random-state scrambles below.
+function makeScramble(event) {
+  const [, n, len] = EVENTS[event], out = [];
+  if (!n) {
+    let last = '';
+    while (out.length < len) {
+      const f = 'ULRB'[rnd(4)];
+      if (f !== last) { out.push(f + (rnd(2) ? "'" : '')); last = f; }
+    }
+    if (event === 'pyra') for (const tip of 'ulrb') { const r = rnd(3); if (r) out.push(tip + (r === 1 ? "'" : '')); }
+    return out.join(' ');
+  }
+  const set = moveSet(n);
+  let axis = -1, used = [];           // turns since the axis last changed; parallel turns must not repeat
+  while (out.length < len) {
+    const m = set[rnd(set.length)], a = AXIS[m.match(/[URFDLB]/)[0]];
+    if (a !== axis) { axis = a; used = []; }
+    if (used.includes(m)) continue;
+    if (n === 3 && used.length === 2) continue;
+    used.push(m);
+    out.push(m + ['', "'", '2'][rnd(3)]);
+  }
+  return out.join(' ');
+}
+
+/* ---------- Random-state scrambles for 2x2 and 3x3 ---------- */
+// Picks a cube position where every possible one is equally likely, solves it, and gives the solution backwards.
+// Runs on its own in a background worker, so it must not use anything outside itself.
+function cubeSolver() {
+  const NAMES = 'URFDLB', rnd = n => Math.floor(Math.random() * n), range = n => Array.from({ length: n }, (_, i) => i);
+  // Each face turn: where corners and edges come from, and how they twist or flip (Kociemba's numbering).
+  const BASE = [
+    [[3, 0, 1, 2, 4, 5, 6, 7], [0, 0, 0, 0, 0, 0, 0, 0], [3, 0, 1, 2, 4, 5, 6, 7, 8, 9, 10, 11], []],
+    [[4, 1, 2, 0, 7, 5, 6, 3], [2, 0, 0, 1, 1, 0, 0, 2], [8, 1, 2, 3, 11, 5, 6, 7, 4, 9, 10, 0], []],
+    [[1, 5, 2, 3, 0, 4, 6, 7], [1, 2, 0, 0, 2, 1, 0, 0], [0, 9, 2, 3, 4, 8, 6, 7, 1, 5, 10, 11], [1, 5, 8, 9]],
+    [[0, 1, 2, 3, 5, 6, 7, 4], [0, 0, 0, 0, 0, 0, 0, 0], [0, 1, 2, 3, 5, 6, 7, 4, 8, 9, 10, 11], []],
+    [[0, 2, 6, 3, 4, 1, 5, 7], [0, 1, 2, 0, 0, 2, 1, 0], [0, 1, 10, 3, 4, 5, 9, 7, 8, 2, 6, 11], []],
+    [[0, 1, 3, 7, 4, 5, 2, 6], [0, 0, 1, 2, 0, 0, 2, 1], [0, 1, 2, 11, 4, 5, 6, 10, 8, 9, 3, 7], [3, 7, 10, 11]],
+  ].map(([cp, co, ep, flips]) => ({ cp, co, ep, eo: range(12).map(i => +flips.includes(i)) }));
+  const turn = (a, m) => ({
+    cp: m.cp.map(i => a.cp[i]), co: m.cp.map((i, k) => (a.co[i] + m.co[k]) % 3),
+    ep: m.ep.map(i => a.ep[i]), eo: m.ep.map((i, k) => a.eo[i] ^ m.eo[k]),
+  });
+  const MOVES = BASE.flatMap(m => [m, turn(m, m), turn(turn(m, m), m)]);   // move = face * 3 + quarter turns - 1
+  const write = m => NAMES[Math.floor(m / 3)] + ['', '2', "'"][m % 3];
+  const backwards = path => path.map(m => write(m - m % 3 + 2 - m % 3)).reverse().join(' ');
+  const solved = () => ({ cp: range(8), co: Array(8).fill(0), ep: range(12), eo: Array(12).fill(0) });
+
+  const rank = p => { let r = 0; for (let i = 0; i < p.length; i++) { let c = 0; for (let j = i + 1; j < p.length; j++) if (p[j] < p[i]) c++; r = r * (p.length - i) + c; } return r; };
+  const unrank = (r, n) => {
+    const d = []; for (let i = 1; i <= n; i++) { d.unshift(r % i); r = Math.floor(r / i); }
+    const left = range(n); return d.map(c => left.splice(c, 1)[0]);
+  };
+  // Twists and flips: the last piece is decided by the others.
+  const digits = (a, base) => a.slice(0, -1).reduce((r, v) => r * base + v, 0);
+  const undigits = (r, base, n) => {
+    const a = Array(n).fill(0); let sum = 0;
+    for (let i = n - 2; i >= 0; i--) { a[i] = r % base; sum += a[i]; r = Math.floor(r / base); }
+    a[n - 1] = (base - sum % base) % base; return a;
+  };
+  const moveTable = (size, moves, make, read) => {
+    const t = new Uint16Array(size * moves.length);
+    for (let i = 0; i < size; i++) { const c = make(i); moves.forEach((m, k) => { t[i * moves.length + k] = read(turn(c, MOVES[m])); }); }
+    return t;
+  };
+  // Fewest turns to finish two of the measurements together, for every combination of them.
+  const distances = (ta, na, a0, tb, nb, b0, k) => {
+    const dist = new Int8Array(na * nb).fill(-1); let edge = [a0 * nb + b0];
+    dist[edge[0]] = 0;
+    for (let d = 1; edge.length; d++) {
+      const next = [];
+      for (const i of edge) {
+        const a = Math.floor(i / nb), b = i % nb;
+        for (let m = 0; m < k; m++) { const j = ta[a * k + m] * nb + tb[b * k + m]; if (dist[j] < 0) { dist[j] = d; next.push(j); } }
+      }
+      edge = next;
+    }
+    return dist;
+  };
+  const shuffled = a => { a = [...a]; for (let i = a.length - 1; i > 0; i--) { const j = rnd(i + 1); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+
+  /* 2x2: one corner stays put, leaving U, R and F turns and 3,674,160 positions. */
+  let two = null;
+  const spots = [0, 1, 2, 3, 4, 5, 7], squash = v => v === 7 ? 6 : v;
+  const place2 = s => rank(spots.map(i => squash(s.cp[i]))), twist2 = s => digits(spots.map(i => s.co[i]), 3);
+  function setup2() {
+    const moves = range(9);
+    const place = (cp, co) => { const s = solved(); spots.forEach((at, i) => { s.cp[at] = spots[cp[i]]; s.co[at] = co[i]; }); return s; };
+    const perm = moveTable(5040, moves, i => place(unrank(i, 7), Array(7).fill(0)), place2);
+    const twist = moveTable(729, moves, i => place(range(7), undigits(i, 3, 7)), twist2);
+    two = { perm, twist, dist: distances(perm, 5040, 0, twist, 729, 0, 9) };
+  }
+  function solve2(p, t) {
+    const { perm, twist, dist } = two, path = [], moves = range(9);
+    const search = (p, t, left, last) => {
+      if (!left) return p === 0 && t === 0;
+      if (dist[p * 729 + t] > left) return false;
+      for (const m of shuffled(moves)) {
+        const f = Math.floor(m / 3);
+        if (f === last) continue;
+        path.push(m);
+        if (search(perm[p * 9 + m], twist[t * 9 + m], left - 1, f)) return true;
+        path.pop();
+      }
+      return false;
+    };
+    // Always 11 turns when possible, so the length gives no hint about how easy it is.
+    for (const n of [11, 12, 10, 9, 13, 8, 7, 6, 5, 4, 3, 2, 1]) if (search(p, t, n, -1)) return backwards(path);
+  }
+  function scramble2() {
+    if (!two) setup2();
+    let p, t;
+    do { p = rnd(5040); t = rnd(729); } while (two.dist[p * 729 + t] < 4);   // competition rule: never solvable in under 4 turns
+    return solve2(p, t);
+  }
+
+  /* 3x3: Kociemba's two-phase method. */
+  let three = null;
+  const choose = (n, k) => { let r = 1; for (let i = 0; i < k; i++) r = r * (n - i) / (i + 1); return n < k ? 0 : r; };
+  const slice = ep => { let r = 0, k = 0; ep.forEach((e, i) => { if (e > 7) r += choose(i, ++k); }); return r; };
+  const unslice = r => {
+    const ep = Array(12).fill(-1); let k = 4, e = 0;
+    for (let i = 11; i >= 0; i--) if (k && r >= choose(i, k)) { r -= choose(i, k--); ep[i] = 8 + k; }
+    return ep.map(v => v < 0 ? e++ : v);
+  };
+  const LATE = [0, 1, 2, 4, 7, 9, 10, 11, 13, 16];   // turns allowed in the second phase
+  function setup3() {
+    const all = range(18), S = slice(range(12));
+    const co = moveTable(2187, all, i => ({ ...solved(), co: undigits(i, 3, 8) }), s => digits(s.co, 3));
+    const eo = moveTable(2048, all, i => ({ ...solved(), eo: undigits(i, 2, 12) }), s => digits(s.eo, 2));
+    const sl = moveTable(495, all, i => ({ ...solved(), ep: unslice(i) }), s => slice(s.ep));
+    const cp = moveTable(40320, LATE, i => ({ ...solved(), cp: unrank(i, 8) }), s => rank(s.cp));
+    const ep = moveTable(40320, LATE, i => ({ ...solved(), ep: [...unrank(i, 8), 8, 9, 10, 11] }), s => rank(s.ep.slice(0, 8)));
+    const sp = moveTable(24, LATE, i => ({ ...solved(), ep: [...range(8), ...unrank(i, 4).map(v => v + 8)] }), s => rank(s.ep.slice(8)));
+    three = {
+      S, co, eo, sl, cp, ep, sp, coD: distances(co, 2187, 0, sl, 495, S, 18), eoD: distances(eo, 2048, 0, sl, 495, S, 18),
+      cpD: distances(cp, 40320, 0, sp, 24, 0, 10), epD: distances(ep, 40320, 0, sp, 24, 0, 10),
+    };
+  }
+  function solve3(cube) {
+    const { S, co, eo, sl, cp, ep, sp, coD, eoD, cpD, epD } = three, path = [], started = Date.now();
+    let bestPath = null, limit = 23, steps = 0, out = false;
+    const skip = (f, last) => f === last || f === last - 3;   // no R R, and opposite faces in one order only
+    const late = (c, e, s, left, last) => {
+      if (cpD[c * 24 + s] > left || epD[e * 24 + s] > left) return false;
+      if (!c && !e && !s) return true;
+      for (let k = 0; k < 10; k++) {
+        const f = Math.floor(LATE[k] / 3);
+        if (skip(f, last)) continue;
+        path.push(LATE[k]);
+        if (late(cp[c * 10 + k], ep[e * 10 + k], sp[s * 10 + k], left - 1, f)) return true;
+        path.pop();
+      }
+      return false;
+    };
+    const early = (o, e, s, left, last) => {
+      if (out || coD[o * 495 + s] > left || eoD[e * 495 + s] > left) return;
+      if (!(++steps & 1023) && bestPath && Date.now() - started > 400) { out = true; return; }
+      if (!left) {
+        const now = path.reduce((c, m) => turn(c, MOVES[m]), cube), depth = path.length;
+        const C = rank(now.cp), E = rank(now.ep.slice(0, 8)), P = rank(now.ep.slice(8));
+        for (let n = Math.max(cpD[C * 24 + P], epD[E * 24 + P]); n <= Math.min(11, limit - depth); n++)
+          if (late(C, E, P, n, last)) { bestPath = [...path]; limit = bestPath.length - 1; path.length = depth; out = limit < 21; break; }
+        return;
+      }
+      for (let m = 0; m < 18 && !out; m++) {
+        const f = Math.floor(m / 3);
+        if (skip(f, last)) continue;
+        path.push(m);
+        early(co[o * 18 + m], eo[e * 18 + m], sl[s * 18 + m], left - 1, f);
+        path.pop();
+      }
+    };
+    for (let n = 0; n <= Math.min(limit, 14) && !out; n++) early(digits(cube.co, 3), digits(cube.eo, 2), slice(cube.ep), n, -9);
+    return bestPath;
+  }
+  const odd = p => { let n = 0; p.forEach((v, i) => { for (let j = i + 1; j < p.length; j++) if (p[j] < v) n++; }); return n % 2; };
+  function scramble3() {
+    if (!three) setup3();
+    for (;;) {
+      const cube = { cp: shuffled(range(8)), co: undigits(rnd(2187), 3, 8), ep: shuffled(range(12)), eo: undigits(rnd(2048), 2, 12) };
+      if (odd(cube.cp) !== odd(cube.ep)) [cube.ep[0], cube.ep[1]] = [cube.ep[1], cube.ep[0]];   // only positions a real cube can reach
+      const path = solve3(cube);
+      if (path && path.length > 1) return backwards(path);
+    }
+  }
+
+  /* Trainer: another way to reach the position that some moves lead to. */
+  function follow(moves) {
+    let cube = solved(), at = NAMES;   // at: which real face is now where U, R, F, D, L and B are named
+    const path = [], add = m => { path.push(m); cube = turn(cube, MOVES[m]); };
+    for (const m of moves.split(' ').filter(Boolean)) {
+      const wide = m[1] === 'w', n = m.endsWith('2') ? 1 : m.endsWith("'") ? 2 : 0;
+      add(NAMES.indexOf(at[NAMES.indexOf(wide ? 'L' : m[0])]) * 3 + n);
+      // Rw is an L turn plus turning the whole cube like R.
+      if (wide) for (let i = 0; i <= n; i++) at = at[2] + at[1] + at[3] + at[5] + at[4] + at[0];
+    }
+    return { cube, text: path.map(write) };
+  }
+  // Does an answer repeat five turns in a row of the moves it should hide?
+  const reveals = (answer, text) => text.some((_, i) => i + 5 <= text.length && (answer + ' ').includes(text.slice(i, i + 5).join(' ') + ' '));
+  function reach2(moves) {
+    if (!two) setup2();
+    let { cube, text } = follow(moves), answer;
+    // The solver never moves the back left bottom corner, so turn the whole cube until that corner is home.
+    for (let i = 0; i < 3 && cube.cp[6] !== 6; i++) cube = turn(turn(cube, MOVES[0]), MOVES[11]);
+    const p = place2(cube), t = twist2(cube);
+    if (!p && !t) return '';
+    for (let i = 0; i < 20; i++) { answer = solve2(p, t); if (!reveals(answer, text)) break; }
+    return answer;
+  }
+  function reach3(moves) {
+    if (!three) setup3();
+    const { cube, text } = follow(moves), apart = (a, b) => (Math.floor(a / 3) - Math.floor(b / 3)) % 3;
+    if (JSON.stringify(cube) === JSON.stringify(solved())) return '';
+    // Solved directly, the answer often ends with the algorithm itself, so start with a random turn, or a few if that is not enough.
+    for (let tries = 0; ; tries++) {
+      const first = [rnd(18)];
+      while (first.length < 1 + Math.min(tries / 6, 3)) { const m = rnd(18); if (apart(m, first[first.length - 1])) first.push(m); }
+      const path = solve3(first.reduce((c, m) => turn(c, MOVES[m]), cube));
+      if (!path || !path.length || !apart(path[0], first[first.length - 1]) || first.length + path.length < 9) continue;
+      if (first.length + path.length > 22 && tries < 60) continue;   // long ones only when nothing else turns up
+      const answer = backwards([...first, ...path]);
+      if (!reveals(answer, text)) return answer;
+    }
+  }
+  return (event, moves) => event === '222' ? (moves ? reach2(moves) : scramble2()) : moves ? reach3(moves) : scramble3();
+}
+
+// Keeps two scrambles ready per puzzle, so the next one appears the moment a solve ends.
+const READY = { '222': [], '333': [] }, asked = { '222': 0, '333': 0 };
+let worker = null, solveHere = null;
+function gotScramble(event, text) {
+  if (Array.isArray(event)) return gotSetup(event, text);   // asked for by the trainer
+  asked[event]--; READY[event].push(text);
+  if (!scramble && session().event === event) nextScramble();
+}
+function refill(event) {
+  while (READY[event].length + asked[event] < 2) {
+    asked[event]++;
+    if (worker) worker.postMessage(event);
+    else setTimeout(() => { solveHere ??= cubeSolver(); gotScramble(event, solveHere(event)); });
+  }
+}
+function startWorker() {
+  try {
+    const code = `const scramble = (${cubeSolver})(); onmessage = e => postMessage([e.data, scramble(...[].concat(e.data))]);`;
+    worker = new Worker(URL.createObjectURL(new Blob([code], { type: 'text/javascript' })));
+    worker.onmessage = e => gotScramble(...e.data);
+    worker.onerror = () => {   // no background workers here: do the same work in the page
+      worker = null;
+      for (const ev in asked) { asked[ev] = 0; if (ev === session().event) refill(ev); }
+      if (task && !task.setup) askSetup();
+    };
+  } catch { worker = null; }
+}
+
+/* ---------- Cube picture ---------- */
+const COLORS = { U: '#ffffff', R: '#d92b2b', F: '#1f9d4d', D: '#ffd52e', L: '#f58220', B: '#1f62c9' };
+const TURN = [([x, y, z]) => [x, z, -y], ([x, y, z]) => [-z, y, x], ([x, y, z]) => [y, -x, z]];
+// Per face: column and row on the net, then sticker position from (row, col); m is the outer coordinate.
+const FACES = {
+  U: [1, 0, (r, c, m) => [c, m, r], [0, 1, 0]], L: [0, 1, (r, c, m) => [-m, -r, c], [-1, 0, 0]],
+  F: [1, 1, (r, c, m) => [c, -r, m], [0, 0, 1]], R: [2, 1, (r, c, m) => [m, -r, -c], [1, 0, 0]],
+  B: [3, 1, (r, c, m) => [-c, -r, -m], [0, 0, -1]], D: [1, 2, (r, c, m) => [c, -m, -r], [0, -1, 0]],
+};
+
+// name(face, home position) says what each sticker shows; by default the face it belongs to.
+function cubeState(n, scramble, name = f => f) {
+  const m = n - 1, stickers = [];
+  for (const f in FACES)
+    for (let r = -m; r <= m; r += 2) for (let c = -m; c <= m; c += 2)
+      stickers.push({ p: FACES[f][2](r, c, m), n: FACES[f][3], f: name(f, FACES[f][2](r, c, m)) });
+  for (const mv of scramble.split(' ').filter(Boolean)) {
+    const [, d, face, wide, suf] = mv.match(/^(\d?)([URFDLB])(w?)(['2]?)$/);
+    const a = AXIS[face], sign = 'RUF'.includes(face) ? 1 : -1;
+    const depth = wide ? +(d || 2) : 1, limit = m - 2 * (depth - 1);
+    let turns = suf === '2' ? 2 : suf === "'" ? 3 : 1;
+    if (sign < 0) turns = 4 - turns;
+    for (const s of stickers) if (s.p[a] * sign >= limit)
+      for (let i = 0; i < turns; i++) { s.p = TURN[a](s.p); s.n = TURN[a](s.n); }
+  }
+  const at = new Map(stickers.map(s => [s.p + '|' + s.n, s.f])), faces = {};
+  for (const f in FACES) {
+    faces[f] = [];
+    for (let r = -m; r <= m; r += 2) for (let c = -m; c <= m; c += 2)
+      faces[f].push(at.get(FACES[f][2](r, c, m) + '|' + FACES[f][3]));
+  }
+  return faces;
+}
+
+function drawNet() {
+  const n = EVENTS[session().event][1], svg = $('net');
+  svg.style.display = n ? '' : 'none';
+  if (!n) return;
+  const faces = cubeState(n, scramble), size = 30 / n;
+  svg.setAttribute('viewBox', '0 0 129 96');
+  svg.innerHTML = Object.entries(faces).map(([f, cells]) => cells.map((col, i) =>
+    `<rect x="${FACES[f][0] * 33 + (i % n) * size}" y="${FACES[f][1] * 33 + Math.floor(i / n) * size}"
+      width="${size}" height="${size}" fill="${COLORS[col]}" stroke="#14181d" stroke-width=".7"/>`).join('')).join('');
+}
+
+/* ---------- Times and averages (hundredths of a second; Infinity = DNF) ---------- */
+const value = s => s.p === -1 ? Infinity : Math.floor(s.t / 10) + (s.p === 2 ? 200 : 0);
+
+function fmt(cs) {
+  if (cs === null) return '–';
+  if (cs === Infinity) return 'DNF';
+  cs = Math.round(cs);
+  const h = Math.floor(cs / 360000), m = Math.floor(cs / 6000) % 60, s = Math.floor(cs / 100) % 60;
+  const frac = '.' + String(cs % 100).padStart(2, '0'), two = v => String(v).padStart(2, '0');
+  return h ? `${h}:${two(m)}:${two(s)}${frac}` : m ? `${m}:${two(s)}${frac}` : s + frac;
+}
+const label = s => s.p === -1 ? `DNF(${fmt(Math.floor(s.t / 10))})` : fmt(value(s)) + (s.p === 2 ? '+' : '');
+
+// Average of the n values ending at index i. Drops the best and worst 5% (at least one each); mo3 drops none.
+function average(vals, i, n) {
+  if (i + 1 < n) return null;
+  const w = vals.slice(i + 1 - n, i + 1).sort((a, b) => a === b ? 0 : a - b);
+  const trim = n === 3 ? 0 : Math.ceil(n * .05), kept = w.slice(trim, n - trim);
+  return kept.reduce((a, b) => a + b, 0) / kept.length;
+}
+const best = arr => arr.reduce((a, b) => b === null ? a : a === null ? b : Math.min(a, b), null);
+
+/* ---------- Saved data ---------- */
+const KEY = 'cubing-timer';
+const newSession = (name, event) => ({ id: Date.now() + '-' + rnd(1e6), name, event, solves: [] });
+function valid(d) {
+  return d && Array.isArray(d.sessions) && d.sessions.length > 0 && d.sessions.every(s =>
+    s && typeof s.id === 'string' && typeof s.name === 'string' && Object.hasOwn(EVENTS, s.event) && Array.isArray(s.solves) &&
+    s.solves.every(x => x && Number.isFinite(x.t) && x.t >= 0 && [0, 2, -1].includes(x.p) &&
+      typeof x.s === 'string' && Number.isFinite(x.d)));
+}
+let locked = false;   // true when unreadable data could not be set aside, so it must not be overwritten
+function load() {
+  const raw = localStorage.getItem(KEY);
+  if (raw) {
+    try { const d = JSON.parse(raw); if (valid(d)) return d; } catch {}
+    const kept = localStorage.getItem(KEY + '-damaged'), name = KEY + '-damaged' + (kept && kept !== raw ? '-' + Date.now() : '');
+    // Never throw away data we could not read. Moving it, not copying it, works even when storage is full.
+    localStorage.removeItem(KEY);
+    try { localStorage.setItem(name, raw); }
+    catch {
+      localStorage.setItem(KEY, raw); locked = true;
+      alert('Your saved times could not be read. They have been left untouched, so new solves will not be saved. Export a backup before closing if you keep solving.');
+    }
+  }
+  const s = newSession('3x3', '333');
+  return { sessions: [s], current: s.id, inspection: false };
+}
+function save() {
+  if (locked) return;
+  try { localStorage.setItem(KEY, JSON.stringify(data)); }
+  catch { alert('Your browser could not save this change. Export a backup now so you do not lose your times.' + (picture ? ' Removing the background picture in Settings also frees up space.' : '')); }
+}
+let data = load(), scramble = '';
+const session = () => data.sessions.find(s => s.id === data.current) || data.sessions[0];
+
+/* ---------- Colors ---------- */
+const isHex = c => /^#[0-9a-f]{6}$/i.test(c);
+const rgbOf = hex => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16));
+const matching = () => !!picture && data.match !== false;
+
+function applyColors() {
+  const c = matching() ? picture.colors : data.colors || {}, st = document.documentElement.style;
+  const set = (k, v) => v ? st.setProperty('--' + k, v) : st.removeProperty('--' + k);
+  for (const k of ['bg', 'text', 'timer']) set(k, isHex(c[k]) && c[k]);
+  // Panels, lines and quiet text follow the chosen colors so everything still matches.
+  const mix = { panel: 95, line: 82, muted: 25 }, custom = isHex(c.bg) || isHex(c.text);
+  for (const k in mix) set(k, custom && `color-mix(in srgb, var(--bg) ${mix[k]}%, var(--text))`);
+  // A matched picture also colors the buttons, the graph and the calendar.
+  set('series', c.accent); set('select', c.accent); set('onselect', c.accent && 'var(--bg)');
+  set('raised', c.accent && 'color-mix(in srgb, var(--panel) 82%, var(--series))');
+  st.colorScheme = '';
+  if (isHex(c.bg)) {
+    const [r, g, b] = rgbOf(c.bg);
+    st.colorScheme = r * .299 + g * .587 + b * .114 > 140 ? 'light' : 'dark';
+  }
+  $('backdrop').hidden = !picture;
+  document.body.classList.toggle('pic', !!picture);
+  document.body.classList.toggle('moving', !!picture?.clip);
+  if (picture) st.setProperty('--tint', tintFor(currentColors()));
+}
+function currentColors() {
+  const hex = css => '#' + css.match(/\d+/g).slice(0, 3).map(v => (+v).toString(16).padStart(2, '0')).join('');
+  const body = getComputedStyle(document.body), clock = document.createElement('i');
+  clock.style.color = 'var(--timer, var(--text))';   // the clock itself may be showing red or green right now
+  document.body.append(clock);
+  const now = { bg: hex(body.backgroundColor), text: hex(body.color), timer: hex(getComputedStyle(clock).color) };
+  clock.remove();
+  return now;
+}
+function showColors() {
+  const now = currentColors();
+  for (const i of $('colors').querySelectorAll('input')) i.value = now[i.dataset.c];
+  $('removePicture').hidden = $('matchLine').hidden = !picture;
+  $('choosePicture').textContent = picture ? 'Change file' : 'Choose file';
+  $('match').checked = matching();
+}
+
+/* ---------- Background picture ---------- */
+const PICTURE_KEY = KEY + '-picture';   // kept apart from the solves, so saving a solve stays quick
+let picture = null;
+const validPicture = p => typeof p?.src === 'string' && /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(p.src) && !!p.colors &&
+  ['bg', 'text', 'timer', 'accent'].every(k => isHex(p.colors[k])) && p.range?.length === 2 && p.range.every(Number.isFinite) &&
+  (p.clip === undefined || typeof p.clip === 'string');
+function loadPicture() {
+  picture = null;
+  try {
+    const p = JSON.parse(localStorage.getItem(PICTURE_KEY));
+    if (validPicture(p)) picture = p;
+  } catch {}
+  $('backdrop').style.backgroundImage = picture ? `url("${picture.src}")` : '';
+  showClip(picture?.clip);
+}
+// A moving background is kept in the browser's database. Its still picture shows until it plays, or if it is missing.
+let playing, clipUrl = '';
+async function showClip(id) {
+  if (id === playing) return;
+  playing = id;
+  const film = $('film'), gif = $('gif');
+  film.hidden = gif.hidden = true; film.removeAttribute('src'); film.load?.(); gif.removeAttribute('src');
+  URL.revokeObjectURL(clipUrl);
+  if (!id) return;
+  try {
+    const clip = await inStore('clips', 'readonly', s => s.get(id));
+    if (playing !== id || !clip) return;
+    const el = clip.blob.type.startsWith('image/') ? gif : film;
+    el.src = clipUrl = URL.createObjectURL(clip.blob); el.hidden = false;
+    if (el === film) await film.play();
+  } catch { if (playing === id && film.error) film.hidden = true; }
+}
+// Clips are big, so drop any that neither the current background nor a saved theme uses.
+async function dropUnusedClips() {
+  try {
+    const used = new Set((await allThemes()).map(t => t.picture?.clip));
+    used.add(picture?.clip);
+    const ids = await inStore('clips', 'readonly', s => s.getAllKeys());
+    await inStore('clips', 'readwrite', s => { for (const id of ids) if (!used.has(id)) s.delete(id); });
+  } catch {}
+}
+
+const linear = v => (v /= 255) <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4;
+const luminance = ([r, g, b]) => .2126 * linear(r) + .7152 * linear(g) + .0722 * linear(b);
+const contrast = (a, b) => { const x = luminance(a), y = luminance(b); return (Math.max(x, y) + .05) / (Math.min(x, y) + .05); };
+
+// OKLCH: a color space where equal lightness looks equally light, so picked colors stay readable in any hue.
+function toLch(r, g, b) {
+  [r, g, b] = [r, g, b].map(linear);
+  const l = Math.cbrt(.4122214708 * r + .5363325363 * g + .0514459929 * b), m = Math.cbrt(.2119034982 * r + .6806995451 * g + .1073969566 * b),
+    s = Math.cbrt(.0883024619 * r + .2817188376 * g + .6299787005 * b);
+  const A = 1.9779984951 * l - 2.428592205 * m + .4505937099 * s, B = .0259040371 * l + .7827717662 * m - .808675766 * s;
+  return [.2104542553 * l + .793617785 * m - .0040720468 * s, Math.hypot(A, B), (Math.atan2(B, A) * 180 / Math.PI + 360) % 360];
+}
+function fromLch(L, C, H) {
+  for (; ; C -= .005) {   // ease the color off until a screen can show it
+    const A = Math.max(C, 0) * Math.cos(H * Math.PI / 180), B = Math.max(C, 0) * Math.sin(H * Math.PI / 180);
+    const l = (L + .3963377774 * A + .2158037573 * B) ** 3, m = (L - .1055613458 * A - .0638541728 * B) ** 3, s = (L - .0894841775 * A - 1.291485548 * B) ** 3;
+    const rgb = [4.0767416621 * l - 3.3077115913 * m + .2309699292 * s, -1.2684380046 * l + 2.6097574011 * m - .3413193965 * s, -.0041960863 * l - .7034186147 * m + 1.707614701 * s];
+    if (C <= 0 || rgb.every(v => v >= -.001 && v <= 1.001))
+      return '#' + rgb.map(v => { v = Math.min(1, Math.max(0, v)); return Math.round(255 * (v <= .0031308 ? 12.92 * v : 1.055 * v ** (1 / 2.4) - .055)).toString(16).padStart(2, '0'); }).join('');
+  }
+}
+
+// Reads a small copy of the picture: its most common hue tints the panels, its most vivid one becomes the clock and buttons.
+function paletteFrom(px) {
+  const bins = Array.from({ length: 24 }, () => ({ n: 0, c: 0, x: 0, y: 0 })), lights = [];
+  let sum = 0, count = px.length / 4;
+  for (let i = 0; i < px.length; i += 4) {
+    const [L, C, H] = toLch(px[i], px[i + 1], px[i + 2]);
+    sum += L; lights.push(luminance([px[i], px[i + 1], px[i + 2]]));
+    if (C < .03) continue;
+    const b = bins[Math.floor(H / 15) % 24], a = H * Math.PI / 180;
+    b.n++; b.c += C; b.x += C * Math.cos(a); b.y += C * Math.sin(a);
+  }
+  const hue = b => (Math.atan2(b.y, b.x) * 180 / Math.PI + 360) % 360, apart = (a, b) => Math.abs((a - b + 540) % 360 - 180);
+  const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v)), dark = sum / count < .62;
+  const used = bins.filter(b => b.n > count * .01);
+  let baseH = 0, baseC = 0, accH = 0, accC = 0;
+  if (used.length) {
+    const base = used.reduce((a, b) => b.n > a.n ? b : a);
+    baseH = hue(base); baseC = clamp(base.c / base.n * .4, .012, .045);
+    // Vividness counts for more than area, and a second color for more than the base, so the clock stands out.
+    const score = b => Math.sqrt(b.n) * (b.c / b.n) ** 2 * (apart(hue(b), baseH) > 50 ? 1.5 : 1);
+    const acc = used.reduce((a, b) => score(b) > score(a) ? b : a);
+    accH = hue(acc); accC = clamp(acc.c / acc.n * 1.2, .09, .19);
+  }
+  lights.sort((a, b) => a - b);
+  const accent = fromLch(dark ? .8 : .48, accC, accH);
+  return {
+    colors: { bg: fromLch(dark ? .19 : .955, baseC, baseH), text: fromLch(dark ? .955 : .21, Math.min(baseC, .02), baseH), timer: accent, accent },
+    range: [lights[Math.floor(count * .02)], lights[Math.floor(count * .98)]],
+  };
+}
+// The lightest tint that keeps the clock and text readable over both the darkest and brightest parts.
+function tintFor(c) {
+  const bg = rgbOf(c.bg), dark = luminance(bg) < .3;
+  const needs = [[rgbOf(c.text), 4.5], [rgbOf(c.timer), 3], [rgbOf(dark ? '#f0625a' : '#c62828'), 3], [rgbOf(dark ? '#45c26f' : '#16803c'), 3],
+    [rgbOf(matching() ? picture.colors.accent : dark ? '#338ced' : '#257de0'), 3]];
+  const greys = picture.range.map(l => 255 * (l <= .0031308 ? 12.92 * l : 1.055 * l ** (1 / 2.4) - .055));
+  for (let t = .3; t < .84; t += .05)
+    if (greys.every(g => needs.every(([rgb, min]) => contrast(rgb, bg.map(v => v * t + g * (1 - t))) >= min))) return t.toFixed(2);
+  return .85;   // some hand-picked colors can never pass; the soft outline helps there, and the picture stays visible
+}
+const happens = (el, name) => new Promise((done, fail) => {
+  el.addEventListener(name, done, { once: true }); el.addEventListener('error', fail, { once: true }); setTimeout(fail, 15000);
+});
+// Hands look() the picture, or several moments of a video or GIF so its colors suit all of it. Answers whether it moves.
+async function lookThrough(file, look) {
+  const moments = [.25, .02, .12, .4, .55, .7, .85, .97];
+  if (file.type.startsWith('video/')) {
+    const v = document.createElement('video'), url = URL.createObjectURL(file);
+    try {
+      v.muted = true; v.preload = 'auto'; v.src = url;
+      await happens(v, 'loadeddata');
+      if (!v.videoWidth) throw new Error('no picture');
+      for (const at of Number.isFinite(v.duration) ? moments : [0]) {
+        if (at) { const seeked = happens(v, 'seeked'); v.currentTime = at * v.duration; await seeked; }
+        look(v, v.videoWidth, v.videoHeight);
+      }
+      return true;
+    } finally { v.removeAttribute('src'); v.load(); URL.revokeObjectURL(url); }
+  }
+  if (window.ImageDecoder && /gif|webp|png/.test(file.type)) {
+    let frames = 1, decoder;
+    try {
+      decoder = new ImageDecoder({ data: await file.arrayBuffer(), type: file.type });
+      await decoder.completed;
+      frames = decoder.tracks.selectedTrack.frameCount;
+      if (frames > 1) for (const n of new Set(moments.map(at => Math.floor(at * frames)))) {
+        const { image } = await decoder.decode({ frameIndex: n });
+        look(image, image.displayWidth, image.displayHeight); image.close();
+      }
+    } catch { frames = 1; } finally { decoder?.close(); }
+    if (frames > 1) return true;
+  }
+  const img = await createImageBitmap(file);
+  look(img, img.width, img.height);
+  return file.type === 'image/gif';
+}
+async function usePicture(file) {
+  const draw = (img, w, h) => {
+    const c = document.createElement('canvas'), g = c.getContext('2d', { willReadFrequently: true });
+    c.width = w; c.height = h; g.fillStyle = '#fff'; g.fillRect(0, 0, w, h); g.drawImage(img, 0, 0, w, h);
+    return [c, g];
+  };
+  let src = '', moves, shots = [];
+  $('choosePicture').disabled = true; $('choosePicture').textContent = 'Loading';
+  try {
+    moves = await lookThrough(file, (img, w, h) => {
+      if (!src) {
+        const size = Math.min(1, 1920 / Math.max(w, h)), [big] = draw(img, Math.max(1, Math.round(w * size)), Math.max(1, Math.round(h * size)));
+        for (const q of [.85, .7, .5, .3]) { src = big.toDataURL('image/jpeg', q); if (src.length < 1.5e6) break; }
+      }
+      shots.push(draw(img, 64, 64)[1].getImageData(0, 0, 64, 64).data);
+    });
+  } catch { return alert('That file could not be opened. Try a JPG, PNG or GIF picture, or an MP4 or WebM video.'); }
+  finally { $('choosePicture').disabled = false; showColors(); }
+  const px = new Uint8ClampedArray(shots.length * 16384);
+  shots.forEach((s, i) => px.set(s, i * 16384));
+  const next = { src, ...paletteFrom(px) };
+  if (moves) {
+    next.clip = Date.now() + '-' + rnd(1e6);
+    try { await inStore('clips', 'readwrite', s => s.put({ id: next.clip, blob: new Blob([file], { type: file.type }) })); }
+    catch { return alert('There was no room to save that file. Your solves are safe. Try a shorter or smaller one.'); }
+  }
+  try { localStorage.setItem(PICTURE_KEY, JSON.stringify(next)); }
+  catch { dropUnusedClips(); return alert('There was no room to save that picture. Your solves are safe. Try a smaller picture.'); }
+  data.match = true; delete data.theme;
+  loadPicture(); changed(); showColors(); markTheme(); dropUnusedClips();
+}
+
+/* ---------- Saved themes ---------- */
+// Pictures and clips are large, so they live in the browser's database, which has far more room than the solves' storage.
+const inStore = (store, mode, use) => new Promise((done, fail) => {
+  const open = indexedDB.open('cubing-timer', 2);
+  open.onupgradeneeded = () => {
+    for (const name of ['themes', 'clips']) if (!open.result.objectStoreNames.contains(name)) open.result.createObjectStore(name, { keyPath: 'id' });
+  };
+  open.onerror = () => fail(open.error);
+  open.onsuccess = () => {
+    const t = open.result.transaction(store, mode), request = use(t.objectStore(store));
+    t.oncomplete = () => { open.result.close(); done(request?.result); };
+    t.onabort = () => { open.result.close(); fail(t.error); };
+  };
+});
+const themeStore = (mode, use) => inStore('themes', mode, use);
+const allThemes = () => themeStore('readonly', s => s.getAll());
+const validTheme = t => t && typeof t.id === 'string' && typeof t.name === 'string' && (t.picture === null || validPicture(t.picture)) &&
+  (t.colors === null || (typeof t.colors === 'object' && Object.values(t.colors).every(isHex)));
+const themeError = () => alert('Your browser could not save or open your themes. Your solves are not affected.');
+
+async function saveTheme() {
+  try {
+    const list = await allThemes();
+    const name = prompt('Name for this theme', 'Theme ' + (list.length + 1))?.trim();
+    if (!name) return;
+    const same = list.find(t => t.name === name);
+    if (same && !confirm(`Replace the theme "${name}"?`)) return;
+    const theme = { id: same?.id || Date.now() + '-' + rnd(1e6), name, picture, colors: data.colors || null, match: matching() };
+    await themeStore('readwrite', s => s.put(theme));
+    data.theme = theme.id; save();
+    await showThemes();
+  } catch { themeError(); }
+}
+function useTheme(t) {
+  try { t.picture ? localStorage.setItem(PICTURE_KEY, JSON.stringify(t.picture)) : localStorage.removeItem(PICTURE_KEY); }
+  catch { return alert('There was no room to switch to that picture. Nothing was changed.'); }
+  if (t.colors) data.colors = { ...t.colors }; else delete data.colors;
+  data.match = t.match; data.theme = t.id;
+  loadPicture(); changed(); showColors(); markTheme(); dropUnusedClips();
+}
+async function showThemes() {
+  const list = [{ id: 'default', name: 'Default', picture: null, colors: null, match: false }, ...await allThemes()];
+  $('themeList').replaceChildren(...list.map(t => {
+    const c = t.match && t.picture ? t.picture.colors : t.colors || {}, box = document.createElement('div');
+    box.className = 'theme';
+    const use = document.createElement('button'), clock = document.createElement('i'), name = document.createElement('span');
+    use.className = 'use'; use.dataset.id = t.id; use.setAttribute('aria-label', 'Use theme ' + t.name);
+    const bg = c.bg || 'light-dark(#f3f3f3, #191919)';
+    use.style.colorScheme = 'light dark'; use.style.backgroundColor = bg;
+    if (t.picture) use.style.backgroundImage = `url("${t.picture.src}")`;
+    clock.textContent = '4.56'; clock.style.color = c.timer || c.text || 'light-dark(#1a1a1a, #ececec)';
+    if (t.picture) clock.style.background = `color-mix(in srgb, ${bg} 75%, transparent)`;
+    use.append(clock); use.onclick = () => useTheme(t);
+    name.className = 'name'; name.textContent = name.title = t.name;
+    box.append(use, name);
+    if (t.id !== 'default') {
+      const del = document.createElement('button');
+      del.className = 'del'; del.textContent = 'Delete'; del.setAttribute('aria-label', 'Delete theme ' + t.name);
+      del.onclick = async () => {
+        if (!confirm(`Delete the theme "${t.name}"?`)) return;
+        try { await themeStore('readwrite', s => s.delete(t.id)); await showThemes(); dropUnusedClips(); } catch { themeError(); }
+      };
+      box.append(del);
+    }
+    return box;
+  }));
+  markTheme();
+}
+function markTheme() {
+  const id = data.theme || (picture || data.colors ? '' : 'default');
+  for (const b of $('themeList').querySelectorAll('.use')) b.setAttribute('aria-pressed', b.dataset.id === id);
+}
+
+/* ---------- Drawing the page ---------- */
+function render() {
+  applyColors();
+  const s = session(), vals = s.solves.map(value), last = vals.length - 1;
+  $('session').replaceChildren(...data.sessions.map(x => new Option(x.name, x.id, false, x === s)));
+  const main = ['222', '333'].includes(s.event);
+  for (const b of $('puzzles').querySelectorAll('button')) b.setAttribute('aria-pressed', b.dataset.ev === s.event);
+  $('event').value = main ? '' : s.event;
+  $('event').classList.toggle('on', !main);
+  $('inspection').checked = !!data.inspection;
+
+  const series = { single: vals };
+  for (const [name, n] of [['ao5', 5], ['ao12', 12]])
+    series[name] = vals.map((_, i) => average(vals, i, n));
+  $('stats').innerHTML = '<tr><th></th><th>Current</th><th>Best</th></tr>' +
+    Object.entries(series).map(([k, v]) => `<tr><td>${k}</td><td>${fmt(v[last] ?? null)}</td><td>${fmt(best(v))}</td></tr>`).join('');
+
+  $('list').innerHTML = s.solves.map((x, i) =>
+    `<tr><td>${i + 1}</td><td><button data-i="${i}">${label(x)}</button></td><td>${fmt(series.ao5[i])}</td></tr>`).reverse().join('');
+  $('empty').hidden = vals.length > 0;
+
+  const lastSolve = s.solves[last];
+  $('time').textContent = lastSolve ? label(lastSolve) : '0.00';
+  $('averages').innerHTML = `<span>ao5<b>${fmt(series.ao5[last] ?? null)}</b></span><span>ao12<b>${fmt(series.ao12[last] ?? null)}</b></span>`;
+  $('hint').textContent = HINTS[state]();
+  const records = lastSolve ? newBests(s) : [];
+  $('pb').innerHTML = records.length ? `<span>New best ${records.join(' and ')}</span>` : '';
+  $('warn').value = data.warn || 'beep';
+  $('quick').hidden = !lastSolve;
+  if (lastSolve) markPenalty($('quick'), lastSolve);
+}
+// What the latest solve beat, compared with every earlier solve of this puzzle in any session.
+function newBests(s) {
+  const out = [];
+  for (const [name, n] of [['single', 1], ['ao5', 5], ['ao12', 12]]) {
+    let now = null, before = null;
+    for (const x of data.sessions) if (x.event === s.event) {
+      const vals = x.solves.map(value), marks = n === 1 ? vals : vals.map((_, i) => average(vals, i, n));
+      if (x === s) now = marks.pop();
+      before = best([before, ...marks]);
+    }
+    if (Number.isFinite(now) && now !== null && before !== null && now < before) out.push(name);   // a first result beats nothing
+  }
+  return out;
+}
+function markPenalty(box, solve) {
+  for (const b of box.querySelectorAll('[data-p]')) b.setAttribute('aria-pressed', +b.dataset.p === solve.p);
+}
+function nextScramble() {
+  const e = session().event;
+  if (READY[e]) { scramble = READY[e].shift() || ''; refill(e); }
+  else scramble = makeScramble(e);
+  // Equal-width moves line up in columns, so it is easy to keep your place.
+  const moves = scramble.split(' '), width = Math.max(...moves.map(m => m.length));
+  $('scramble').innerHTML = scramble && moves.map(m => `<span style="min-width:${width}ch">${m}</span>`).join(' ') || 'Preparing scramble';
+  $('scramble').classList.toggle('long', EVENTS[e][1] > 4);
+  drawNet();
+}
+
+/* ---------- Progress: graph and calendar ---------- */
+let points = [], days = new Map(), summary = '', month = null, drawn = null;
+const dayKey = d => { d = new Date(d); return d.getFullYear() + '-' + d.getMonth() + '-' + d.getDate(); };
+const dateText = (d, opts) => new Date(d).toLocaleDateString('en', opts);
+const plural = (n, word) => n + ' ' + word + (n === 1 ? '' : 's');
+
+function openProgress() {
+  lostInput();   // a key still held down would never report its release to this window
+  const used = Object.keys(EVENTS).filter(e => e === session().event || data.sessions.some(s => s.event === e && s.solves.length));
+  $('pPuzzle').replaceChildren(...used.map(e => new Option(EVENTS[e][0], e)), new Option('All puzzles', 'all'));
+  $('pPuzzle').value = session().event;
+  month = new Date(); month = new Date(month.getFullYear(), month.getMonth(), 1);
+  $('progress').showModal();
+  drawProgress();
+}
+function drawProgress() {
+  const ev = $('pPuzzle').value;
+  // ao5 is worked out inside each session, so it matches the solve list.
+  points = data.sessions.filter(s => ev === 'all' || s.event === ev).flatMap(s => {
+    const vals = s.solves.map(value);
+    return s.solves.map((x, i) => ({ d: x.d, v: vals[i], ao5: average(vals, i, 5), ev: s.event }));
+  }).sort((a, b) => a.d - b.d);
+  days = new Map();
+  for (const p of points) { const k = dayKey(p.d); days.has(k) ? days.get(k).push(p) : days.set(k, [p]); }
+  summary = habits();
+  $('graph').hidden = ev === 'all';   // times from different puzzles do not belong on one graph
+  if (ev !== 'all') drawChart();
+  drawCalendar();
+}
+
+function drawChart() {
+  const range = +$('pRange').value, pts = range ? points.slice(-range) : points;
+  const nums = pts.flatMap(p => [p.v, p.ao5]).filter(Number.isFinite), svg = $('chart');
+  const ok = pts.length > 1 && nums.length > 0;
+  $('chartBox').hidden = !ok; $('noGraph').hidden = ok; $('tip').hidden = true; drawn = null;
+  if (!ok) return;
+  const W = svg.clientWidth, H = 340, left = 52, right = 10, top = 10, bottom = 26;
+  let lo = Math.min(...nums), hi = Math.max(...nums);
+  const step = [10, 20, 50, 100, 200, 500, 1000, 2000, 3000, 6000, 12000, 30000, 60000, 360000].find(s => (hi - lo) / s <= 4) || hi;
+  lo = Math.floor(lo / step) * step; hi = Math.max(Math.ceil(hi / step) * step, lo + step);
+  const x = i => left + 4 + i * (W - left - right - 8) / (pts.length - 1), y = v => top + (hi - v) * (H - top - bottom) / (hi - lo);
+  let out = '';
+  for (let v = lo; v <= hi; v += step)
+    out += `<line x1="${left}" x2="${W - right}" y1="${y(v)}" y2="${y(v)}" stroke="var(--line)"/><text x="${left - 8}" y="${y(v) + 4}" text-anchor="end">${fmt(v)}</text>`;
+  const day = { month: 'short', day: 'numeric' };
+  out += `<text x="${left}" y="${H - 6}">${dateText(pts[0].d, day)}</text><text x="${W - right}" y="${H - 6}" text-anchor="end">${dateText(pts.at(-1).d, day)}</text>`;
+  const size = pts.length > 200 ? 1.5 : 2.5;
+  pts.forEach((p, i) => { if (Number.isFinite(p.v)) out += `<circle cx="${x(i)}" cy="${y(p.v)}" r="${size}" fill="var(--muted)"/>`; });
+  // One unbroken line: solves with no ao5 (a DNF average, or the first four of a session) are passed over.
+  let path = '';
+  pts.forEach((p, i) => { if (Number.isFinite(p.ao5)) path += (path ? 'L' : 'M') + x(i) + ' ' + y(p.ao5); });
+  out += `<path d="${path}" fill="none" stroke="var(--series)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>`;
+  svg.innerHTML = out + `<line id="cross" y1="${top}" y2="${H - bottom}" stroke="var(--muted)" visibility="hidden"/>`;
+  drawn = { pts, x, W, i: pts.length };
+}
+function pick(i) {
+  if (!drawn) return;
+  const { pts, x, W } = drawn, tip = $('tip');
+  i = drawn.i = Math.max(0, Math.min(pts.length - 1, i));
+  const c = $('cross'); c.setAttribute('x1', x(i)); c.setAttribute('x2', x(i)); c.setAttribute('visibility', 'visible');
+  tip.textContent = `${fmt(pts[i].v)} single\n${fmt(pts[i].ao5)} ao5\n${dateText(pts[i].d, { month: 'short', day: 'numeric', year: 'numeric' })}`;
+  tip.hidden = false;
+  tip.style.left = (x(i) + 12 + tip.offsetWidth > W ? x(i) - 12 - tip.offsetWidth : x(i) + 12) + 'px';
+}
+function unpick() { $('tip').hidden = true; $('cross')?.setAttribute('visibility', 'hidden'); if (drawn) drawn.i = drawn.pts.length; }
+
+function habits() {
+  if (!days.size) return 'No solves yet.';
+  const out = [`${plural(points.length, 'solve')} on ${plural(days.size, 'day')}.`];
+  const top = counts => counts.indexOf(Math.max(...counts));
+  if (days.size >= 3) {   // fewer days than this says nothing about a habit
+    const week = Array(7).fill(0), part = [0, 0, 0, 0];
+    for (const p of points) week[new Date(p.d).getDay()]++;
+    for (const p of points) {
+      const d = new Date(p.d), hour = d.getHours();
+      if (d.getDay() === top(week)) part[hour < 5 ? 3 : hour < 12 ? 0 : hour < 17 ? 1 : hour < 22 ? 2 : 3]++;
+    }
+    out.push(`You solve most on ${['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][top(week)]}s, mostly ${['in the morning', 'in the afternoon', 'in the evening', 'at night'][top(part)]}.`);
+  }
+  const d = new Date(); d.setHours(12, 0, 0, 0);
+  if (!days.has(dayKey(d))) d.setDate(d.getDate() - 1);   // today is not over yet
+  let streak = 0;
+  while (days.has(dayKey(d))) { streak++; d.setDate(d.getDate() - 1); }
+  if (streak > 1) out.push(`Current streak: ${streak} days.`);
+  return out.join(' ');
+}
+function drawCalendar() {
+  const y = month.getFullYear(), m = month.getMonth(), now = new Date();
+  const locale = new Intl.Locale(navigator.language), info = locale.getWeekInfo?.() || locale.weekInfo;
+  const first = (info?.firstDay ?? 7) % 7, most = Math.max(1, ...[...days.values()].map(p => p.length));
+  $('month').textContent = dateText(month, { month: 'long', year: 'numeric' });
+  $('nextMonth').disabled = y === now.getFullYear() && m === now.getMonth();
+  $('prevMonth').disabled = !points.length || new Date(points[0].d) >= month;
+  let out = '';
+  for (let i = 0; i < 7; i++) out += `<span class="wd">${['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][(first + i) % 7]}</span>`;
+  out += '<span></span>'.repeat((month.getDay() - first + 7) % 7);
+  for (let d = 1; d <= new Date(y, m + 1, 0).getDate(); d++) {
+    const key = [y, m, d].join('-'), n = days.get(key)?.length, today = key === dayKey(now) ? 'today' : '';
+    out += n ? `<button class="${today}" data-day="${key}" style="--level:${Math.ceil(n / most * 4)}" aria-label="${dateText(new Date(y, m, d), { month: 'long', day: 'numeric' })}, ${plural(n, 'solve')}">${d}<b>${n}</b></button>`
+      : `<button class="${today}" disabled>${d}</button>`;
+  }
+  const filled = (month.getDay() - first + 7) % 7 + new Date(y, m + 1, 0).getDate();
+  out += '<span></span>'.repeat(42 - filled);   // always six weeks, so the window keeps its height
+  $('calendar').innerHTML = out;
+  $('dayInfo').textContent = summary;
+}
+function dayInfo(e) {
+  const list = days.get(e.target.closest('[data-day]')?.dataset.day);
+  if (!list) return $('dayInfo').textContent = summary;
+  const parts = [plural(list.length, 'solve')];
+  if ($('pPuzzle').value === 'all') {
+    for (const ev in EVENTS) { const n = list.filter(p => p.ev === ev).length; if (n) parts.push(`${EVENTS[ev][0]}: ${n}`); }
+  } else {
+    const done = list.map(p => p.v).filter(Number.isFinite);
+    if (done.length) parts.push('best ' + fmt(Math.min(...done)), 'mean ' + fmt(done.reduce((a, b) => a + b, 0) / done.length));
+  }
+  $('dayInfo').textContent = dateText(list[0].d, { weekday: 'long', month: 'long', day: 'numeric' }) + ': ' + parts.join(' · ');
+}
+
+/* ---------- Tutorial: Ortega for 2x2, beginner CFOP for 3x3 ---------- */
+// Each case: name, how to spot it, moves, picture detail. Pictures are worked out from the moves, so the two always agree.
+const GUIDES = {
+  '222': {
+    size: 2, steps: [
+      { name: '1. First face', groups: [
+        { intro: 'Make one face a single color. The sides do not need to match, which is what makes Ortega fast. These pictures use white, but any color works.', picture: 'face', cases: [
+          ['Start with a pair', 'Look for two white stickers already side by side, and hold them on the bottom at the back.', '', 'pair'],
+          ['Add a corner', 'Put a white corner on the top layer, right above the outlined spot at the front right. Repeat these moves until it drops in with white facing down.', "R U R' U'", 'add'],
+          ['Finish the face', 'Turn the whole cube so the last empty spot is at the front right, then do the same again.', "R U R' U'", 'three'],
+          ['Before step 2', 'Keep the finished face on the bottom. It does not matter that the sides are mixed up.', '', 'done'],
+        ] },
+      ] },
+      { name: '2. OLL', groups: [
+        { intro: 'Make the top one color. Turn the top until it looks like a picture, then do the moves. You are looking down from above: the bottom edge of each picture is the side facing you, and the thin strips are the stickers on the sides.', picture: 'yellow', cases: [
+          ['Sune', 'One yellow on top, at the front left. The front right corner shows yellow toward you.', "R U R' U R U2 R'"],
+          ['Antisune', 'One yellow on top, at the back right. The front left corner shows yellow toward you.', "R U2 R' U' R U' R'"],
+          ['Pi', 'No yellow on top. The only yellow pair is on the left side.', "F R U R' U' R U R' U' F'"],
+          ['H', 'No yellow on top. Yellow pairs on the front and the back.', 'R2 U2 R U2 R2'],
+          ['U', 'Two yellows on the right. A yellow pair on the left side.', "F R U R' U' F'"],
+          ['T', 'Two yellows on the right. The left corners show yellow to the front and the back.', "R U R' U' R' F R F'"],
+          ['L (bowtie)', 'Two yellows across from each other, at the back left and front right. The front left corner shows yellow toward you.', "F R' F' R U R U' R'"],
+        ] },
+      ] },
+      { name: '3. PBL', groups: [
+        { intro: 'Solve both layers at once. Look for bars: two matching stickers side by side on the side of a layer, outlined in the pictures. One bar means two neighboring corners are swapped (adjacent), no bar means corners across from each other are swapped (diagonal), and four bars means that layer is done. When you finish, turn the top to line it up.', picture: 'both', cases: [
+          ['Adjacent on both', 'A bar on each layer. Turn the top until both bars face you.', "R2 U' B2 U2 R2 U' R2"],
+          ['Diagonal on both', 'No bars on either layer.', 'R2 F2 R2'],
+          ['Adjacent top, diagonal bottom', 'One bar, on the top layer, facing you. If the bar is on the bottom, flip the cube over.', "R U' R F2 R' U R'"],
+          ['Adjacent top, bottom solved', 'Bottom done, one bar on top. Hold that bar at the back. If the solved layer is on top, flip the cube over.', "R' F R' F2 R U' R' F2 R2"],
+          ['Diagonal top, bottom solved', 'Bottom done, no bars on top. If the solved layer is on top, flip the cube over.', "R U' R' U' F2 U' R U R' D R2"],
+        ] },
+      ] },
+    ],
+  },
+  '333': {
+    size: 3, steps: [
+      { name: '1. Cross', groups: [
+        { intro: 'Build a white cross whose edges also match the colors of the side centers. The easy way is to gather the white edges around the yellow center first.', picture: 'cross', cases: [
+          ['Make a daisy', 'Hold the yellow center on top. Bring the four white edges up around it, in any order.', '', 'daisy'],
+          ['Turn each edge down', 'Turn the top until the side sticker of a white edge matches the center below it. Then turn that side twice. Do all four.', 'F2', 'petal'],
+          ['Check the cross', 'White cross on the bottom, and each edge matches its side center. Keep white on the bottom from here on.', '', 'cross'],
+        ] },
+      ] },
+      { name: '2. First two layers', groups: [
+        { title: 'The simple way', intro: 'Fill the four slots below the top layer. Do the four white corners first, then the four edges. Everything not needed yet is grey.', picture: 'corner', cases: [
+          ['White corner', 'Put the corner above its slot at the front right. Repeat these moves until it drops in with white facing down. If a corner is stuck in the wrong slot, do them once to bring it out.', "R U R' U'", 'corner'],
+          ['Edge goes right', 'Turn the top until the edge matches the center facing you. Its top color belongs on the right.', "U R U' R' U' F' U F", 'pair'],
+          ['Edge goes left', 'The same, but its top color belongs on the left.', "U' L' U L U F U' F'", 'pair'],
+          ['Edge stuck in a slot', 'If an edge is in the wrong slot or flipped, hold it at the front right and do these moves once. It comes out to the top.', "U R U' R' U' F' U F", 'stuck'],
+        ] },
+        { title: 'The faster way: F2L pairs', intro: 'Put a corner and its edge in together. These are the most common ones, always into the front right slot. Turn the top until the cube looks like a picture.', picture: 'pair', cases: [
+          ['Joined pair, white facing you', 'The edge is on the right, already matched to the corner.', "U R U' R'", 'pair'],
+          ['Joined pair, white facing right', 'The edge is at the front, already matched to the corner.', "U' F' U F", 'pair'],
+          ['Split pair, white facing right', 'The edge is at the back.', "R U R'", 'pair'],
+          ['Split pair, white facing you', 'The edge is on the left.', "F' U' F", 'pair'],
+          ['White facing up', 'The corner is above its slot and the edge is on the right.', "R U2 R' U' R U R'", 'pair'],
+        ] },
+      ] },
+      { name: '3. OLL', groups: [
+        { title: 'First: make a yellow cross', intro: 'Look only at the yellow edges on top. You are looking down from above: the bottom edge of each picture is the side facing you, and the thin strips are the stickers on the sides.', picture: 'edges', cases: [
+          ['Line', 'Yellow edges across from each other. Hold the line left to right.', "F R U R' U' F'"],
+          ['Corner shape', 'Two yellow edges next to each other. Hold them at the back and the left.', "F U R U' R' F'"],
+          ['Dot', 'No yellow edges. This is the first two one after the other.', "F R U R' U' F' U2 F U R U' R' F'"],
+        ] },
+        { title: 'Then: make the whole top yellow', intro: 'The cross is done, so look only at the corners.', picture: 'yellow', cases: [
+          ['Sune', 'One yellow corner, at the front left. The front right corner shows yellow toward you.', "R U R' U R U2 R'"],
+          ['Antisune', 'One yellow corner, at the back right. The front left corner shows yellow toward you.', "R U2 R' U' R U' R'"],
+          ['Pi', 'No yellow corners. The only yellow pair is on the left side.', "R U2 R2 U' R2 U' R2 U2 R"],
+          ['H', 'No yellow corners. Yellow pairs on the left and the right.', "R U R' U R U' R' U R U2 R'"],
+          ['U', 'Two yellow corners at the back. The front corners both show yellow toward you.', "R2 D R' U2 R D' R' U2 R'"],
+          ['T', 'Two yellow corners on the right. The left corners show yellow to the front and the back.', "Rw U R' U' Rw' F R F'"],
+          ['L (bowtie)', 'Two yellow corners across from each other, at the back right and front left. The front right corner shows yellow toward you.', "F' Rw U R' U' Rw' F R"],
+        ] },
+      ] },
+      { name: '4. PLL', groups: [
+        { title: 'First: put the corners in place', intro: 'Look for two corners on the same side that show the same color there, outlined in the picture. If every side has them, the corners are done, so skip to the edges.', picture: 'corners', cases: [
+          ['Matching corners on one side', 'Hold them on the left.', "R U R' U' R' F R2 U' R' U' R U R' F'"],
+          ['No matching corners', 'Any side can face you.', "F R U' R' U' R U R' F' R U R' U' R' F R F'"],
+        ] },
+        { title: 'Then: put the edges in place', intro: 'Outlined sides are finished. When you are done, turn the top to line it up.', picture: 'bars', cases: [
+          ['Three edges, front goes right', 'Hold the finished side at the back. The edge facing you belongs on the right.', "R U' R U R U R U' R' U' R2"],
+          ['Three edges, front goes left', 'Hold the finished side at the back. The edge facing you belongs on the left.', "R2 U R U R' U' R' U' R' U R'"],
+          ['Opposite edges swapped', 'No finished side. The edge facing you belongs at the back.', 'M2 U M2 U2 M2 U M2'],
+          ['Neighboring edges swapped', 'No finished side. The edge facing you belongs on the left.', "M' U M2 U M2 U M' U2 M2"],
+        ] },
+      ] },
+    ],
+  },
+};
+const inverse = alg => alg.split(' ').reverse().map(m => m.endsWith('2') ? m : m.endsWith("'") ? m.slice(0, -1) : m + "'").join(' ');
+// The cube simulator has no middle turns, so write them as a wide turn and a turn back.
+const plain = alg => alg.replace(/M2/g, 'Rw2 R2').replace(/M'/g, "Rw R'").replace(/M/g, "Rw' R");
+// Yellow on top, white below: the same cube turned over, so its side colors swap to match.
+const HELD = { ...COLORS, U: COLORS.D, D: COLORS.U, R: COLORS.L, L: COLORS.R };
+
+const EMPTY = 'var(--line)', INK = 'stroke="#14181d" stroke-width="1.2" stroke-linejoin="round"';
+const MARK = 'fill="none" stroke="var(--text)" stroke-width="2.4"';
+
+// One layer seen from above, back at the top. layer 0 is the top; 1 is the bottom of a 2x2. mark(side) outlines a side.
+function layerPicture(n, faces, layer, paint, mark) {
+  const at = (f, i) => faces[f][layer * n + i], idx = [...Array(n).keys()], cell = 40 / n;
+  const top = layer ? [2, 3, 0, 1].map(i => faces.D[i]) : faces.U;
+  const sides = { B: idx.map(i => at('B', n - 1 - i)), L: idx.map(i => at('L', i)), R: idx.map(i => at('R', n - 1 - i)), F: idx.map(i => at('F', i)) };
+  const box = (x, y, w, h, look) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" ${look}/>`;
+  let out = top.map((c, i) => box(12 + i % n * cell, 12 + Math.floor(i / n) * cell, cell, cell, `fill="${paint(c)}" ${INK}`)).join(''), marks = '';
+  for (const [s, row] of Object.entries(sides)) {
+    const flat = s === 'B' || s === 'F', edge = s === 'B' || s === 'L' ? 3 : 54;
+    row.forEach((c, i) => { out += flat ? box(12 + i * cell, edge, cell, 7, `fill="${paint(c)}" ${INK}`) : box(edge, 12 + i * cell, 7, cell, `fill="${paint(c)}" ${INK}`); });
+    if (mark?.(row)) marks += flat ? box(11, edge - 1, 42, 9, MARK) : box(edge - 1, 11, 9, 42, MARK);
+  }
+  return `<svg viewBox="0 0 64 64" aria-hidden="true">${out}${marks}</svg>`;
+}
+// One flat face. The outlined spot is the one to fill.
+function facePicture(n, colors, target) {
+  const s = 48 / n;
+  return `<svg viewBox="0 0 64 64" aria-hidden="true">${colors.map((c, i) => `<rect x="${8 + i % n * s}" y="${8 + Math.floor(i / n) * s}" width="${s}" height="${s}" fill="${c}" ${INK}/>`).join('')}${
+    target ? `<rect x="34" y="34" width="20" height="20" ${MARK}/>` : ''}</svg>`;
+}
+// The whole 3x3 from the front right, showing the top, front and right sides.
+function cubePicture(faces, paint) {
+  const w = 9, up = 4.6, tall = 9.6, spot = (x, y, z) => `${32 + (x - z) * w},${4 + (x + z) * up + y * tall}`;
+  const quad = (c, ...p) => `<polygon points="${p.map(a => spot(...a)).join(' ')}" fill="${paint(c)}" ${INK}/>`;
+  let out = '';
+  for (let r = 0; r < 3; r++) for (let c = 0; c < 3; c++) {
+    const i = r * 3 + c;
+    out += quad(faces.U[i], [c, 0, r], [c + 1, 0, r], [c + 1, 0, r + 1], [c, 0, r + 1]);
+    out += quad(faces.F[i], [c, r, 3], [c + 1, r, 3], [c + 1, r + 1, 3], [c, r + 1, 3]);
+    out += quad(faces.R[i], [3, r, 3 - c], [3, r, 2 - c], [3, r + 1, 2 - c], [3, r + 1, 3 - c]);
+  }
+  return `<svg viewBox="0 0 64 64" aria-hidden="true">${out}</svg>`;
+}
+// Which pieces of a 3x3 a picture shows, by where they belong (each coordinate is -2, 0 or 2). The rest stay grey.
+const stickersOn = p => p.filter(Boolean).length, inTop = p => p[1] === 2, inBottom = p => p[1] === -2;
+const SHOWN = {
+  petal: p => stickersOn(p) === 1 || (inBottom(p) && p[2] === 2 && stickersOn(p) === 2),
+  cross: p => stickersOn(p) === 1 || (inBottom(p) && stickersOn(p) === 2),
+  corner: p => stickersOn(p) === 1 || (inBottom(p) && !(stickersOn(p) === 3 && (p[0] < 0 || p[2] < 0))),
+  pair: p => stickersOn(p) === 1 || !inTop(p),
+  stuck: p => stickersOn(p) === 1 || !inTop(p),
+};
+function casePictures(n, picture, alg, detail) {
+  const figure = (svg, label = '') => `<figure>${svg}${label}</figure>`, start = plain(inverse(alg));
+  const paint = c => HELD[c] || EMPTY, yellow = c => c === 'U' ? HELD.U : EMPTY;
+  const same = row => row.every(c => c === row[0]), ends = row => row[0] === row.at(-1);
+  if (picture === 'face') {
+    const filled = { pair: 2, add: 2, three: 3, done: 4 }[detail];
+    return figure(facePicture(2, [0, 1, 2, 3].map(i => i < filled ? HELD.D : EMPTY), detail === 'add' || detail === 'three'), 'Bottom face');
+  }
+  if (detail === 'daisy') return figure(facePicture(3, [...'.w.wyw.w.'].map(c => ({ w: HELD.D, y: HELD.U })[c] || EMPTY)), 'Top face');
+  if (SHOWN[detail]) {
+    // A flipped edge in the front right slot, for the stuck case.
+    const moves = detail === 'stuck' ? start + " U' U' F' U F U R U' R'" : detail === 'cross' ? '' : start;
+    return figure(cubePicture(cubeState(3, moves, (f, p) => SHOWN[detail](p) ? f : '.'), paint));
+  }
+  const faces = cubeState(n, start, (f, p) => picture === 'edges' && stickersOn(p) === 3 ? '.' : f);
+  if (picture === 'both') return figure(layerPicture(2, faces, 0, paint, same), 'Top layer') + figure(layerPicture(2, faces, 1, paint, same), 'Bottom layer');
+  if (picture === 'corners' || picture === 'bars') return figure(layerPicture(n, faces, 0, paint, picture === 'bars' ? same : ends));
+  return figure(layerPicture(n, faces, 0, yellow));
+}
+let guide = '222';
+function showStep(step) {
+  const { size, steps } = GUIDES[guide];
+  for (const b of $('guides').children) b.setAttribute('aria-pressed', b.dataset.guide === guide);
+  $('steps').innerHTML = steps.map((s, i) => `<button data-step="${i}" aria-pressed="${i === step}">${s.name}</button>`).join('');
+  $('lesson').innerHTML = steps[step].groups.map(({ title, intro, picture, cases }) =>
+    `${title ? `<h3 class="part">${title}</h3>` : ''}<p>${intro}</p><div class="cases">` + cases.map(([name, hint, alg, detail]) => {
+      const practice = alg && step >= steps.length - 2 || picture === 'pair';
+      return `<div class="case">${casePictures(size, picture, alg, detail)}<div><h3>${name}</h3><p>${hint}</p>${alg && `<code>${alg}</code>`}${
+        practice ? `<small>To practice, start solved and do: <span>${inverse(alg)}</span></small>` : ''}</div></div>`;
+    }).join('') + '</div>').join('') +
+    `<p class="dim">R, L, U, D, F and B turn the right, left, top, bottom, front and back clockwise. An apostrophe means the other way, and 2 means twice.${
+      size === 3 && step > 1 ? " Rw turns the two right layers together. M is the middle layer between left and right: M' pushes its front up, M2 turns it twice." : ''}</p>`;
+  $('lesson').scrollTop = 0;
+}
+
+/* ---------- Trainer: one step at a time, using the tutorial's cases ---------- */
+const DRILLS = [
+  { id: '222-oll', puzzle: '222', name: 'OLL', step: 1, group: 0, goal: 'Stop when the top is all yellow.' },
+  { id: '222-pbl', puzzle: '222', name: 'PBL', step: 2, group: 0, goal: 'Stop when the cube is solved.' },
+  { id: '333-cross', puzzle: '333', name: 'Yellow cross', step: 2, group: 0, goal: 'Stop when the yellow cross is done.' },
+  { id: '333-oll', puzzle: '333', name: 'OLL corners', step: 2, group: 1, goal: 'Stop when the top is all yellow.' },
+  { id: '333-cpll', puzzle: '333', name: 'PLL corners', step: 3, group: 0, goal: 'Stop when the corners are in place.' },
+  { id: '333-epll', puzzle: '333', name: 'PLL edges', step: 3, group: 1, goal: 'Stop when the cube is solved.' },
+];
+const drillGroup = d => GUIDES[d.puzzle].steps[d.step].groups[d.group];
+const drillCases = d => drillGroup(d).cases;
+// Moves from solved to a case. The later steps are mixed up first, so only the step being practiced is predictable.
+function drillMoves(d, i) {
+  const spin = () => ['', 'U', 'U2', "U'"][rnd(4)], undo = alg => plain(inverse(alg));
+  const later = DRILLS.slice(DRILLS.indexOf(d) + 1).filter(x => x.puzzle === d.puzzle).reverse();
+  return [...later.flatMap(x => [spin(), undo(drillCases(x)[rnd(drillCases(x).length)][2])]), spin(), undo(drillCases(d)[i][2]), spin()].filter(Boolean).join(' ');
+}
+
+// What is remembered: the drill in use, the cases switched off, and the last 50 times of each case.
+function training() {
+  const t = data.trainer, object = o => o && typeof o === 'object' && !Array.isArray(o);
+  if (!object(t) || !object(t.times) || !Array.isArray(t.off)) data.trainer = { drill: '222-oll', off: [], times: {} };
+  return data.trainer;
+}
+const RECENT = 12;
+const drill = () => DRILLS.find(d => d.id === training().drill) || DRILLS[0];
+const caseKey = (d, i) => d.id + '/' + drillCases(d)[i][0];
+const caseTimes = (d, i) => { const t = training().times[caseKey(d, i)]; return Array.isArray(t) ? t.filter(Number.isFinite) : []; };
+const recentMean = times => { const t = times.slice(-RECENT); return t.length ? t.reduce((a, b) => a + b, 0) / t.length : null; };
+const isOn = (d, i) => !training().off.includes(caseKey(d, i));
+
+let task = null;   // the case on screen: { d, i, id, moves, setup, seen, time }
+let taskId = 0, drillState = 'idle', drillStart = 0, drillHold = 0, drillEnd = -Infinity;
+const justStopped = () => performance.now() - drillEnd < 500;   // the press that stops the clock must do nothing else
+
+// Slow cases and ones never tried come up more often, and never the same one twice in a row.
+function chooseCase(d) {
+  let left = drillCases(d).map((_, i) => i).filter(i => isOn(d, i));
+  if (!left.length) left = drillCases(d).map((_, i) => i);   // every case switched off, from an edited backup
+  if (left.length > 1 && task?.d === d) left = left.filter(i => i !== task.i);
+  const means = left.map(i => recentMean(caseTimes(d, i))), known = means.filter(m => m !== null);
+  const usual = known.reduce((a, b) => a + b, 0) / known.length;
+  const weights = means.map(m => m === null ? 2 : Math.max(.5, Math.min(3, (m / usual) ** 2 || 1)));
+  let r = Math.random() * weights.reduce((a, b) => a + b, 0);
+  return left.find((_, k) => (r -= weights[k]) < 0) ?? left.at(-1);
+}
+function askSetup() {
+  const ask = [task.d.puzzle, task.moves, task.id];
+  if (worker) worker.postMessage(ask);
+  else setTimeout(() => { solveHere ??= cubeSolver(); gotSetup(ask, solveHere(ask[0], ask[1])); });
+}
+function gotSetup([, , id], text) {
+  if (task?.id !== id) return;   // already moved on
+  task.setup = text; showTask();
+}
+function nextCase() {
+  const d = drill(), i = chooseCase(d);
+  clearTimeout(drillHold);
+  task = { d, i, id: ++taskId, moves: drillMoves(d, i), setup: '', seen: false, time: null };
+  drillState = 'idle'; $('drillTime').textContent = '0.00';
+  showTask(); askSetup();
+}
+function showTask() {
+  const { d, i, setup, seen, time } = task, done = time !== null;
+  $('trainer').dataset.state = drillState;
+  $('setup').innerHTML = setup ? setup.split(' ').map(m => `<span>${m}</span>`).join(' ') : '<span class="dim">Preparing case</span>';
+  $('drillHint').textContent = { hold: 'Keep holding', ready: 'Let go to start', run: d.goal }[drillState] ??
+    (done ? (seen === 'before' ? 'Not counted, because you looked at the answer. ' : '') + 'Press space for the next case.' : 'Set up the cube, then hold space and let go to start.');
+  const [name, hint, alg, detail] = drillCases(d)[i], { picture } = drillGroup(d);
+  $('answer').innerHTML = seen ? `<div class="case">${casePictures(GUIDES[d.puzzle].size, picture, alg, detail)}<div><h3>${name}</h3><p>${hint}</p><code>${alg}</code></div></div>` : '';
+  $('showAnswer').disabled = !!seen || drillState !== 'idle';
+  $('dropTime').disabled = !done || seen === 'before';
+  $('nextCase').disabled = drillState !== 'idle';
+}
+function showDrill() {
+  const d = drill();
+  for (const b of $('drillPuzzles').children) b.setAttribute('aria-pressed', b.dataset.puzzle === d.puzzle);
+  $('drills').innerHTML = DRILLS.filter(x => x.puzzle === d.puzzle).map(x => `<button data-drill="${x.id}" aria-pressed="${x === d}">${x.name}</button>`).join('');
+  $('caseList').innerHTML = drillCases(d).map(([name], i) => {
+    const times = caseTimes(d, i);
+    return `<label><input type="checkbox" data-case="${i}"${isOn(d, i) ? ' checked' : ''}><span>${name}</span><b>${times.length ? fmt(recentMean(times)) : '–'}<small>${times.length ? plural(times.length, 'time') : 'new'}</small></b></label>`;
+  }).join('') + `<p class="empty">Average of your last ${RECENT} times for each case. Slow ones come up more often. Untick a case to skip it.</p>`;
+}
+function setDrill(id) { training().drill = id; save(); showDrill(); nextCase(); }
+
+function drillPress() {
+  if (drillState !== 'idle') return;
+  if (task.time !== null) return justStopped() ? undefined : nextCase();
+  if (!task.setup) return;
+  drillState = 'hold'; $('drillTime').textContent = '0.00'; showTask();
+  drillHold = setTimeout(() => { drillState = 'ready'; showTask(); }, HOLD_MS);
+}
+function drillRelease() {
+  if (drillState === 'ready') { drillStart = performance.now(); drillState = 'run'; showTask(); requestAnimationFrame(drillTick); }
+  else if (drillState === 'hold') drillReset();
+}
+function drillReset() { clearTimeout(drillHold); drillState = 'idle'; $('drillTime').textContent = '0.00'; if (task) showTask(); }
+function drillTick() {
+  if (drillState !== 'run') return;
+  $('drillTime').textContent = fmt(Math.floor((performance.now() - drillStart) / 10));
+  requestAnimationFrame(drillTick);
+}
+function drillStop() {
+  const { d, i } = task, time = task.time = Math.floor(((drillEnd = performance.now()) - drillStart) / 10);
+  drillState = 'idle'; $('drillTime').textContent = fmt(time);
+  if (task.seen) task.seen = 'before';
+  else { task.seen = 'after'; training().times[caseKey(d, i)] = [...caseTimes(d, i), time].slice(-50); save(); }
+  showDrill(); showTask();
+}
+
+/* ---------- Timer ---------- */
+const HOLD_MS = 300;
+let state = 'idle', startAt = 0, inspectAt = null, holdTimer = 0, penalty = 0;
+let warned = 0, note = '', removed = null, stoppedAt = -Infinity;
+
+// One beep at 8 seconds, two at 12, like the judge's calls at a competition.
+let audio = null;
+function warn(count) {
+  const mode = data.warn || 'beep';
+  try {
+    if (mode === 'voice') {
+      speechSynthesis.cancel();
+      const say = new SpeechSynthesisUtterance(count === 1 ? '8 seconds' : '12 seconds');
+      say.lang = 'en-US'; say.rate = 1.2; speechSynthesis.speak(say);
+    } else if (mode === 'beep') {
+      audio ??= new AudioContext(); audio.resume();
+      for (let i = 0; i < count; i++) {
+        const o = audio.createOscillator(), g = audio.createGain(), at = audio.currentTime + i * .2;
+        o.frequency.value = 880; g.gain.setValueAtTime(.25, at); g.gain.exponentialRampToValueAtTime(.001, at + .14);
+        o.connect(g).connect(audio.destination); o.start(at); o.stop(at + .15);
+      }
+    }
+  } catch {}   // no sound device must never interrupt a solve
+}
+
+const HINTS = {
+  idle: () => note ? note : session().solves.length ? '' : matchMedia('(pointer: coarse)').matches ? 'Hold here, then let go to start' : 'Hold space, then let go to start',
+  arm: () => 'Let go to start inspection', inspect: () => 'Hold, then let go to start. Esc cancels.',
+  hold: () => 'Keep holding', ready: () => 'Let go to start', run: () => '', stopped: () => '',
+};
+function setState(s) { if (s !== 'idle') note = ''; state = document.body.dataset.state = s; $('hint').textContent = HINTS[s](); }
+// With everything else hidden, the running clock moves to the middle of the window. It keeps its place in the layout, so it returns exactly.
+function centerClock() {
+  const t = $('time');
+  t.style.transform = '';
+  if (state !== 'run') return;
+  const b = t.getBoundingClientRect();
+  t.style.transform = `translate(${innerWidth / 2 - b.left - b.width / 2}px, ${innerHeight / 2 - b.top - b.height / 2}px)`;
+}
+
+function press() {
+  if (state === 'run') return stop();
+  if (!scramble) return;   // only for a moment after opening
+  if (state === 'idle' && data.inspection) return setState('arm');
+  if (state !== 'idle' && state !== 'inspect') return;
+  setState('hold');
+  if (inspectAt === null) $('time').textContent = '0.00';
+  holdTimer = setTimeout(() => setState('ready'), HOLD_MS);
+}
+function release() {
+  if (state === 'arm') { inspectAt = performance.now(); warned = 0; setState('inspect'); requestAnimationFrame(tick); }
+  else if (state === 'hold') { clearTimeout(holdTimer); if (inspectAt !== null) setState('inspect'); else cancel(); }
+  else if (state === 'ready') {
+    startAt = performance.now();
+    const waited = inspectAt === null ? 0 : startAt - inspectAt;
+    penalty = waited > 17000 ? -1 : waited > 15000 ? 2 : 0;
+    const wasInspecting = inspectAt !== null;
+    inspectAt = null;
+    setState('run'); centerClock();
+    if (!wasInspecting) requestAnimationFrame(tick);   // otherwise the inspection loop carries on
+  }
+  else if (state === 'stopped') setState('idle');
+}
+function stop() {
+  const t = performance.now() - startAt;
+  session().solves.push({ t: Math.round(t), p: penalty, s: scramble, d: Date.now() });
+  removed = null; stoppedAt = performance.now();
+  setState('stopped'); centerClock();
+  save(); render(); nextScramble();
+}
+function cancel() { clearTimeout(holdTimer); inspectAt = null; setState('idle'); render(); }
+function tick() {
+  if (state === 'run') $('time').textContent = fmt(Math.floor((performance.now() - startAt) / 10));
+  else if (inspectAt !== null) {
+    const w = performance.now() - inspectAt, due = w >= 12000 ? 2 : w >= 8000 ? 1 : 0;
+    if (due > warned) { warned = due; warn(due); }
+    $('time').textContent = w > 17000 ? 'DNF' : w > 15000 ? '+2' : Math.ceil((15000 - w) / 1000);
+  } else return;
+  requestAnimationFrame(tick);
+}
+
+addEventListener('keydown', e => {
+  if (state === 'run') { e.preventDefault(); if (!e.repeat) press(); return; }
+  if (document.querySelector('dialog[open]')) return;
+  if (e.code === 'Escape' && state !== 'idle' && state !== 'stopped') return cancel();
+  if (e.code !== 'Space') return shortcut(e);
+  e.preventDefault();
+  if (!e.repeat) press();
+});
+addEventListener('keyup', e => {
+  if (document.querySelector('dialog[open]')) return;
+  if (e.code === 'Space') e.preventDefault();
+  if (e.code === 'Space' || state === 'stopped') release();
+});
+addEventListener('pointerdown', e => {
+  if (state === 'run') press();
+  else if (e.pointerType !== 'mouse' && $('pad').contains(e.target) && !e.target.closest('button')) press();
+});
+for (const type of ['pointerup', 'pointercancel'])
+  addEventListener(type, e => { if (e.pointerType !== 'mouse' || state === 'stopped') type === 'pointerup' ? release() : lostInput(); });
+// Losing focus mid-hold means the release will never arrive.
+function lostInput() {
+  if (['arm', 'hold', 'ready'].includes(state)) cancel();
+  else if (state === 'stopped') setState('idle');
+}
+addEventListener('blur', lostInput);
+addEventListener('contextmenu', e => { if ($('pad').contains(e.target)) e.preventDefault(); });
+
+/* ---------- Shortcuts for the last solve ---------- */
+function shortcut(e) {
+  // Slapping several keys to stop the clock must not change the solve, so wait a moment after it.
+  if (state !== 'idle' || e.repeat || e.altKey || /^(SELECT|INPUT)$/.test(e.target?.tagName) || performance.now() - stoppedAt < 500) return;
+  const key = e.key?.toLowerCase();
+  if (key === 'z') { e.preventDefault(); return undoDelete(); }
+  if (e.ctrlKey || e.metaKey) return;
+  if (key === '2') penalize(2);
+  else if (key === 'd') penalize(-1);
+  else if (key === 'delete') deleteLast();
+}
+function penalize(p) {
+  const solve = session().solves.at(-1);
+  if (!solve) return;
+  solve.p = solve.p === p ? 0 : p;   // again to undo
+  note = ''; changed();
+}
+function deleteLast() {
+  const s = session(), solve = s.solves.pop();
+  if (!solve) return;
+  removed = { id: s.id, solve };
+  note = `Deleted ${label(solve)}. Press Z to undo.`; changed();
+}
+function undoDelete() {
+  const s = removed && data.sessions.find(x => x.id === removed.id);
+  if (!s) return;
+  const other = session().event !== s.event;
+  s.solves.push(removed.solve); data.current = s.id;
+  removed = null; note = ''; changed();
+  if (other) nextScramble();
+}
+
+/* ---------- Controls ---------- */
+function busy() { return state !== 'idle'; }
+function changed() { save(); render(); }
+
+$('next').onclick = nextScramble;
+function switchPuzzle(ev) {
+  const s = session();
+  if (ev === s.event) return;
+  // Each puzzle keeps its own session, because averages across puzzles mean nothing.
+  data.last = { ...data.last, [s.event]: s.id };   // come back to the session you left, not just the newest
+  const existing = data.sessions.find(x => x.event === ev && x.id === data.last[ev]) || data.sessions.findLast(x => x.event === ev);
+  if (existing) data.current = existing.id;
+  else if (!s.solves.length) {
+    if (s.name === EVENTS[s.event][0]) s.name = EVENTS[ev][0];
+    s.event = ev;
+  } else {
+    const n = newSession(EVENTS[ev][0], ev);
+    data.sessions.push(n); data.current = n.id;
+  }
+  changed(); nextScramble();
+}
+$('puzzles').onclick = e => { if (e.target.dataset.ev) switchPuzzle(e.target.dataset.ev); };
+$('event').onchange = e => { e.target.blur(); switchPuzzle(e.target.value); };
+$('session').onchange = e => { data.current = e.target.value; e.target.blur(); changed(); nextScramble(); };
+$('inspection').onchange = e => { data.inspection = e.target.checked; e.target.blur(); save(); };
+$('newSession').onclick = () => {
+  const name = prompt('Name for the new session', 'Session ' + (data.sessions.length + 1));
+  if (!name?.trim()) return;
+  const s = newSession(name.trim(), session().event);
+  data.sessions.push(s); data.current = s.id; changed(); nextScramble();
+};
+$('renameSession').onclick = () => {
+  const name = prompt('Session name', session().name);
+  if (name?.trim()) { session().name = name.trim(); changed(); }
+};
+$('deleteSession').onclick = () => {
+  const s = session();
+  if (!confirm(`Delete "${s.name}" and its ${s.solves.length} solves? This cannot be undone.`)) return;
+  data.sessions = data.sessions.filter(x => x !== s);
+  if (!data.sessions.length) data.sessions.push(newSession(EVENTS[s.event][0], s.event));
+  data.current = (data.sessions.findLast(x => x.event === s.event) || data.sessions[0]).id; changed(); nextScramble();
+};
+$('quick').onclick = e => {
+  if (busy()) return;
+  if (e.target.id === 'deleteLast') deleteLast();
+  else if (e.target.dataset.p !== undefined) penalize(+e.target.dataset.p);
+};
+$('warn').onchange = e => { data.warn = e.target.value; save(); warn(1); };   // plays a sample
+$('openProgress').onclick = openProgress;
+$('closeProgress').onclick = () => $('progress').close();
+$('pPuzzle').onchange = drawProgress;
+$('pRange').onchange = drawChart;
+$('chart').onpointermove = $('chart').onpointerdown = e => {
+  if (!drawn) return;
+  const { pts, x } = drawn, at = e.clientX - $('chart').getBoundingClientRect().left;
+  pick(Math.round((at - x(0)) / (x(1) - x(0))));
+};
+$('chart').onpointerleave = $('chart').onblur = unpick;
+$('chart').onkeydown = e => {
+  const move = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
+  if (move && drawn) { e.preventDefault(); pick(drawn.i + move); }
+};
+for (const [id, by] of [['prevMonth', -1], ['nextMonth', 1]])
+  $(id).onclick = () => { month = new Date(month.getFullYear(), month.getMonth() + by, 1); drawCalendar(); };
+for (const type of ['pointerover', 'focusin', 'click']) $('calendar').addEventListener(type, dayInfo);
+$('calendar').onpointerleave = () => { $('dayInfo').textContent = summary; };
+// Redraw whenever the graph's width changes, including when a scrollbar appears.
+new ResizeObserver(() => { if (drawn && $('chart').clientWidth && $('chart').clientWidth !== drawn.W) drawChart(); }).observe($('chart'));
+$('openTutorial').onclick = () => {
+  lostInput();
+  const e = session().event, change = GUIDES[e] && e !== guide;
+  if (change) guide = e;
+  if (change || !$('lesson').innerHTML) showStep(0);
+  $('tutorial').showModal();
+};
+$('closeTutorial').onclick = () => $('tutorial').close();
+$('guides').onclick = e => { if (e.target.dataset.guide) { guide = e.target.dataset.guide; showStep(0); } };
+$('steps').onclick = e => { if (e.target.dataset.step) showStep(+e.target.dataset.step); };
+$('openTrainer').onclick = () => {
+  lostInput();
+  const e = session().event;
+  if (e !== drill().puzzle && DRILLS.some(d => d.puzzle === e)) training().drill = DRILLS.find(d => d.puzzle === e).id;
+  showDrill(); $('trainer').showModal(); nextCase();
+};
+$('closeTrainer').onclick = () => $('trainer').close();
+$('trainer').onclose = () => { drillReset(); task = null; };
+$('trainer').onclick = e => { if (e.detail) setTimeout(() => $('trainer').focus()); };   // so space runs the clock instead of pressing the last button again
+$('drillPuzzles').onclick = e => { const p = e.target.dataset.puzzle; if (p && p !== drill().puzzle) setDrill(DRILLS.find(d => d.puzzle === p).id); };
+$('drills').onclick = e => { if (e.target.dataset.drill) setDrill(e.target.dataset.drill); };
+$('caseList').onchange = e => {
+  const d = drill(), i = +e.target.dataset.case, t = training();
+  if (e.target.checked) t.off = t.off.filter(k => k !== caseKey(d, i));
+  else if (drillCases(d).filter((_, k) => isOn(d, k)).length < 2) return void (e.target.checked = true);   // always keep one
+  else t.off.push(caseKey(d, i));
+  save();
+  if (!e.target.checked && task.i === i && task.time === null && drillState === 'idle') nextCase();
+};
+$('showAnswer').onclick = () => { task.seen = 'before'; showTask(); };
+$('dropTime').onclick = () => {
+  if (justStopped()) return;
+  const key = caseKey(task.d, task.i);
+  training().times[key] = caseTimes(task.d, task.i).slice(0, -1);
+  if (!training().times[key].length) delete training().times[key];
+  save(); showDrill(); nextCase();
+};
+$('nextCase').onclick = () => { if (!justStopped()) nextCase(); };
+addEventListener('keydown', e => {
+  if (!$('trainer').open) return;
+  if (drillState === 'run') { e.preventDefault(); if (!e.repeat) drillStop(); return; }
+  if (e.code === 'Escape' && e.repeat) return e.preventDefault();   // still held from stopping the clock
+  if (e.code !== 'Space' || /^(BUTTON|INPUT)$/.test(e.target?.tagName)) return;   // a control reached with Tab keeps its own use of space
+  e.preventDefault();
+  if (!e.repeat) drillPress();
+});
+addEventListener('keyup', e => { if ($('trainer').open && e.code === 'Space') drillRelease(); });
+addEventListener('pointerdown', e => {   // closing in the middle of a run throws it away
+  if (drillState === 'run') e.target.closest?.('#closeTrainer') ? drillReset() : drillStop();
+});
+addEventListener('blur', () => { if (drillState === 'hold' || drillState === 'ready') drillReset(); });
+$('openThemes').onclick = () => { lostInput(); showColors(); $('themes').showModal(); showThemes().catch(themeError); };
+$('closeThemes').onclick = () => $('themes').close();
+$('saveTheme').onclick = saveTheme;
+$('openSettings').onclick = () => { lostInput(); $('settings').showModal(); };
+$('closeSettings').onclick = () => $('settings').close();
+$('colors').oninput = e => {
+  // Changing a color by hand starts from what is on screen and stops matching the picture.
+  const { accent, ...from } = matching() ? picture.colors : data.colors || {};
+  data.colors = { ...from, [e.target.dataset.c]: e.target.value }; data.match = false; delete data.theme;
+  applyColors(); showColors(); markTheme();
+};
+$('choosePicture').onclick = () => $('pictureFile').click();
+$('pictureFile').onchange = e => { const file = e.target.files[0]; e.target.value = ''; if (file) usePicture(file); };
+$('removePicture').onclick = () => { localStorage.removeItem(PICTURE_KEY); delete data.theme; loadPicture(); changed(); showColors(); markTheme(); dropUnusedClips(); };
+$('match').onchange = e => { data.match = e.target.checked; delete data.theme; changed(); showColors(); markTheme(); };
+$('colors').onchange = save;
+$('resetColors').onclick = () => { delete data.colors; delete data.theme; data.match = false; applyColors(); showColors(); save(); markTheme(); };
+
+let open = null;
+function showDetail() {
+  $('dTime').textContent = label(open);
+  $('dDate').textContent = new Date(open.d).toLocaleString();
+  $('dScramble').textContent = open.s;
+  markPenalty($('dPenalty'), open);
+}
+$('list').onclick = e => {
+  if (busy() || !e.target.dataset.i) return;
+  open = session().solves[e.target.dataset.i]; showDetail(); $('detail').showModal();
+};
+$('dPenalty').onclick = e => { if (e.target.dataset.p !== undefined) { open.p = +e.target.dataset.p; changed(); showDetail(); } };
+$('dDelete').onclick = () => {
+  if (!confirm(`Delete ${label(open)}?`)) return;
+  const s = session(); s.solves = s.solves.filter(x => x !== open); $('detail').close(); changed();
+};
+$('dClose').onclick = () => $('detail').close();
+
+$('export').onclick = async () => {
+  let themes = [];
+  try { themes = await allThemes(); } catch {}   // solves can still be exported without them
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([JSON.stringify({ ...data, themes })], { type: 'application/json' }));
+  a.download = `cubing-timer-${new Date().toLocaleDateString('en-CA')}.json`;
+  a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+};
+$('import').onclick = () => $('file').click();
+$('file').onchange = async e => {
+  const file = e.target.files[0]; e.target.value = '';
+  if (!file) return;
+  let d; try { d = JSON.parse(await file.text()); } catch {}
+  if (!valid(d)) return alert('That file is not a backup from this timer. Nothing was changed.');
+  if (confirm(`Replace all your sessions with the ${d.sessions.length} in this backup? Saved themes in it are added to yours.`)) {
+    const themes = Array.isArray(d.themes) ? d.themes.filter(validTheme) : [];
+    delete d.themes;
+    try { if (themes.length) await themeStore('readwrite', s => { for (const t of themes) s.put(t); }); } catch { themeError(); }
+    delete d.theme;   // the picture on screen stays as it is until a theme is chosen
+    d.match ??= data.match; d.trainer ??= data.trainer; data = d; changed(); showColors(); nextScramble(); }
+};
+
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyColors);
+
+// A second tab saved something: pick it up so neither tab overwrites the other.
+addEventListener('storage', e => {
+  if (e.key === PICTURE_KEY) { loadPicture(); applyColors(); showColors(); return; }
+  if (e.key !== KEY) return;
+  const event = session().event, current = data.current;
+  data = load();
+  if (data.sessions.some(s => s.id === current)) data.current = current;
+  for (const id of ['detail', 'progress']) if ($(id).open) $(id).close();
+  if ($('trainer').open && task && drillState !== 'run') { showDrill(); if (task.d !== drill()) nextCase(); }
+  if (state === 'idle') { render(); if (session().event !== event) nextScramble(); }
+});
+
+$('event').replaceChildren(new Option('Other', ''), ...Object.entries(EVENTS).filter(([id]) => id !== '222' && id !== '333').map(([id, [name]]) => new Option(name, id)));
+$('event').options[0].hidden = true;
+startWorker(); loadPicture(); setState('idle'); render(); nextScramble();
+</script>
+</body>
+</html>
