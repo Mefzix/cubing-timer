@@ -18,13 +18,21 @@ It also has random-move scrambles for 4x4 to 7x7, Pyraminx and Skewb.
 | --- | --- |
 | ![The trainer drilling one case](assets/trainer.jpg) | ![The tutorial with pictures of each case](assets/tutorial.jpg) |
 
+## On your phone
+
+The same file has a layout made for touch. Hold anywhere to get ready, let go to start, and tap anywhere to stop. Everything else hides while you solve.
+
+![Four phone screens with sample times: ready to solve, let go to start, the progress graph, and the trainer](assets/phone.jpg)
+
+It turns on by itself on touch screens, and the computer version stays the same. Open the downloaded file in your phone's browser. Some phones, iPhones especially, may only show a preview of a downloaded file instead of running it.
+
 ## Get started
 
 1. **[Download the timer](https://github.com/Mefzix/cubing-timer/releases/latest/download/index.html)** and double-click the file to open it in your browser.
-2. **Hold <kbd>Space</kbd>**, then let go to start.
-3. **Press any key** to stop. The next scramble is ready.
+2. **Hold <kbd>Space</kbd>** (or the screen on a phone), then let go to start.
+3. **Press any key** (or tap) to stop. The next scramble is ready.
 
-Your times stay in your own browser and are not sent anywhere. Use **Settings > Export** to make a backup.
+Your times stay in your own browser and are not sent anywhere, so a phone and a computer each keep their own. Use **Settings > Export** to make a backup.
 
 ## Shortcuts
 
@@ -39,5 +47,3 @@ Your times stay in your own browser and are not sent anywhere. Use **Settings > 
 ## Built with
 
 Plain HTML, CSS and JavaScript, with no libraries. The 2x2 and 3x3 solver that makes the scrambles is written from scratch. Made by [Rheyniel Santos](https://github.com/Mefzix) together with Claude Code.
-
-The timer is designed for a computer, not a phone.

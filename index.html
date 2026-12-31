@@ -233,6 +233,123 @@ h3 { margin: 0; font-size: 14px; font-weight: 600; }
   #progress .body { grid-template-columns: minmax(0, 1fr); }
   #progress section + section { border: 0; border-top: 1px solid var(--line); }
 }
+/* ---------- Phones only ----------
+   Everything below needs a touch screen as the main way to point, so a computer never uses it, however small its window. */
+#tabs, #touchAction, #showCases { display: none; }
+@media (pointer: coarse) and (max-width: 640px), (pointer: coarse) and (max-height: 500px) {
+  html, body { overscroll-behavior: none; overflow: hidden; }
+  body { grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr); -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
+  button, select { height: 44px; }
+  select, input { font-size: 16px; }
+  header { padding: 8px 12px; }
+  header > button { display: none; }
+  header > #session { margin: 0 0 0 auto; max-width: 42vw; flex: 0 1 auto; }
+
+  #tabs { display: flex; background: var(--panel); border-top: 1px solid var(--edge); padding-bottom: env(safe-area-inset-bottom); }
+  #tabs button { flex: 1; height: 56px; padding: 0; background: none; border: 0; border-radius: 0; box-shadow: none; color: var(--muted); font-size: 12px; }
+  #tabs button[aria-pressed=true] { color: var(--text); }
+  #tabs svg { display: block; width: 24px; height: 24px; margin: 0 auto 2px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+
+  main { grid-template-rows: auto minmax(0, 1fr) auto; min-height: 0; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+  .scramblebar { grid-template-columns: minmax(0, 1fr); gap: 10px; padding: 10px 12px; }
+  #scramble { font-size: 19px; max-height: 24dvh; touch-action: pan-y; }
+  #scramble.long { font-size: 15px; }
+  #pad { gap: 10px; padding: 0 8px; min-height: 0; overflow: hidden; }
+  #time { font-size: min(23vw, 24dvh); }
+  #averages { font-size: 18px; }
+  #hint { text-align: center; }
+  #quick button { min-width: 84px; font-weight: 600; }
+  #touchAction:not([hidden]) { display: block; }
+  #net { position: static; justify-self: stretch; width: 100%; height: clamp(84px, 17dvh, 150px); padding: 10px; border-width: 1px 0 0; touch-action: none; }
+
+  aside { display: none; border: 0; }
+  body.solves aside { display: flex; }
+  body.solves main { display: none; }
+  #listwrap { overscroll-behavior: contain; }
+  #stats { border-top: 0; }
+  #list button { height: 44px; }
+
+  /* As soon as the clock is ready, only the clock is left. */
+  :is([data-state=ready], [data-state=run]) :is(header, .scramblebar, #averages, #net, #tabs) { visibility: hidden; }
+  .pic #tabs { background: color-mix(in srgb, var(--panel) 90%, transparent); }
+  .pic #tabs button { color: var(--text); }
+  #backdrop::after { background: radial-gradient(ellipse 85% 45% at center, var(--bg) 50%, color-mix(in srgb, var(--bg) 50%, transparent) 100%); }
+  .moving #backdrop::after { background: radial-gradient(ellipse 80% 38% at center, var(--bg) 50%, color-mix(in srgb, var(--bg) 12%, transparent) 100%); }
+
+  /* Windows fill the screen. */
+  dialog:is(#progress, #themes, #tutorial, #trainer, #settings) { width: 100vw; max-width: none; height: 100dvh; max-height: none; margin: 0; border: 0; border-radius: 0; }
+  dialog:is(#progress, #themes, #settings)[open] { display: flex; flex-direction: column; }
+  dialog > .head { flex: none; padding: 8px 8px 8px 14px; }
+  dialog:is(#progress, #settings) > .body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+  #themes { overflow-y: auto; }
+  #themeList { flex: none; max-height: none; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .theme .del { height: 36px; }
+  :is(#settings, #themes) .line { min-height: 60px; padding-inline: 14px; }
+  :is(#settings, #themes) input[type=checkbox], #caseList input { width: 24px; height: 24px; }
+  #colors input { height: 36px; }
+  #settings .line:has(.keys) { display: none; }
+  #dPenalty { flex-wrap: wrap; }
+  #more .body { display: grid; gap: 10px; }
+  #more .body button { height: 52px; text-align: left; font-size: 16px; }
+
+  #progress .body { align-content: start; }
+  #progress section > .row { height: 44px; }
+  #progress section > .row h3 { white-space: nowrap; }
+  #chart { height: 260px; touch-action: pan-y; }
+  #month { min-width: 7em; }
+  .key { margin-left: 0; }
+
+  :is(#steps, #drills) { padding: 8px 10px; }
+  :is(#steps, #drills) button { padding: 2px 4px; font-size: 13px; line-height: 1.15; }
+  #guides button, #drillPuzzles button { padding: 0 10px; }
+  .cases { grid-template-columns: minmax(0, 1fr); }
+  .case:nth-child(odd) { border-right: 0; }
+  #lesson { overscroll-behavior: contain; }
+
+  #trainer .body { grid-template-columns: minmax(0, 1fr); }
+  #caseList { display: none; border-right: 0; overscroll-behavior: contain; }
+  #trainer.cases-open #caseList { display: block; }
+  #trainer.cases-open #drill { grid-template-rows: auto; }
+  #trainer.cases-open #drill > :not(#drillButtons), #trainer.cases-open #drillButtons > :not(#showCases) { display: none; }
+  #trainer.cases-open .body { grid-template-rows: minmax(0, 1fr) auto; }
+  #caseList label { min-height: 52px; grid-template-columns: 24px minmax(0, 1fr) auto; }
+  #drill { grid-template-rows: auto minmax(0, 1fr) 138px auto; }
+  #setup { font-size: 18px; min-height: 2.8em; }
+  #drillPad { touch-action: none; -webkit-user-select: none; -webkit-touch-callout: none; padding: 0 12px; text-align: center; }
+  #drillTime { font-size: min(22vw, 20dvh); }
+  #drillButtons { display: grid; grid-template-columns: 1fr 1fr; padding: 8px 10px; }
+  #drillButtons > * { margin: 0; padding: 0 4px; }
+  #showCases { display: block; }
+  #trainer.cases-open #showCases { grid-column: 1 / -1; }
+}
+/* Small phones: nothing empty keeps its place. */
+@media (pointer: coarse) and (max-width: 640px) and (max-height: 620px), (pointer: coarse) and (max-height: 500px) {
+  #pad { gap: 6px; }
+  #pb:empty, #hint:empty, #drill > .setup > .dim { display: none; }
+  #drill > .setup { padding-block: 6px; }
+  #setup { margin: 0; }
+  #drillTime { font-size: min(20vw, 13dvh); }
+  #drillHint { margin-top: 4px; }
+}
+/* A phone held sideways has little height, so the cube picture goes back to the corner. */
+@media (pointer: coarse) and (max-height: 500px) and (orientation: landscape) {
+  header { padding-block: 4px; }
+  #tabs button { height: 42px; }
+  #tabs svg { display: none; }
+  .scramblebar { grid-template-columns: minmax(0, 1fr) auto; padding-block: 4px; }
+  #scramble { font-size: 16px; }
+  #pad { gap: 4px; }
+  #time { font-size: min(17vw, 21dvh); }
+  #drillTime { font-size: 17dvh; }
+  :is(#steps, #drills) { padding-block: 4px; }
+  #net { position: absolute; width: 150px; height: 112px; border-width: 1px 0 0 1px; }
+  .cases { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  #drill { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto; }
+  #drill > .setup, #drillButtons { grid-column: 1 / -1; }
+  #setup { min-height: 0; font-size: 16px; }
+  #answer { overflow-y: auto; }
+  #drillButtons { grid-template-columns: repeat(4, 1fr); }
+}
 </style>
 </head>
 <body data-state="idle">
@@ -271,9 +388,23 @@ h3 { margin: 0; font-size: 14px; font-weight: 600; }
     <div id="averages"></div>
     <div class="seg" id="quick" hidden><button data-p="2" title="Shortcut: 2">+2</button><button data-p="-1" title="Shortcut: D">DNF</button><button id="deleteLast" title="Shortcut: Delete">Delete</button></div>
     <div id="hint"></div>
+    <button id="touchAction" hidden></button>
   </div>
   <svg id="net" role="img" aria-label="Scrambled cube"></svg>
 </main>
+
+<nav id="tabs" aria-label="Main menu">
+  <button data-tab="timer" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6a8 8 0 1 0 .01 0M12 10v4l3 2M9 2h6"/></svg>Timer</button>
+  <button data-tab="solves" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg>Solves</button>
+  <button data-tab="progress"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4v16h16M7 16l4-5 3 3 5-7"/></svg>Progress</button>
+  <button data-tab="trainer"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4a8 8 0 1 0 .01 0M12 9a3 3 0 1 0 .01 0"/></svg>Trainer</button>
+  <button data-tab="more"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h.01M12 12h.01M19 12h.01"/></svg>More</button>
+</nav>
+
+<dialog id="more" autofocus aria-labelledby="mTitle">
+  <div class="head"><h2 id="mTitle">More</h2><button id="closeMore">Close</button></div>
+  <div class="body"><button data-open="openTutorial">Tutorial</button><button data-open="openThemes">Themes</button><button data-open="openSettings">Settings</button></div>
+</dialog>
 
 <dialog id="detail" autofocus aria-labelledby="dDate">
   <div class="head"><h2 id="dDate"></h2><button id="dClose">Close</button></div>
@@ -355,7 +486,7 @@ h3 { margin: 0; font-size: 14px; font-weight: 600; }
       <div class="setup"><span class="dim">Set up: start solved, with yellow on top and white on the bottom</span><p id="setup"></p></div>
       <div id="drillPad"><div id="drillTime" role="timer">0.00</div><p id="drillHint" aria-live="polite"></p></div>
       <div id="answer"></div>
-      <div class="row" id="drillButtons"><button id="showAnswer">Show answer</button><button id="dropTime">Remove this time</button><button id="nextCase" class="push">Next case</button></div>
+      <div class="row" id="drillButtons"><button id="showAnswer">Show answer</button><button id="dropTime">Remove this time</button><button id="nextCase" class="push">Next case</button><button id="showCases">Choose cases</button></div>
     </div>
   </div>
 </dialog>
@@ -1063,7 +1194,7 @@ function render() {
   const lastSolve = s.solves[last];
   $('time').textContent = lastSolve ? label(lastSolve) : '0.00';
   $('averages').innerHTML = `<span>ao5<b>${fmt(series.ao5[last] ?? null)}</b></span><span>ao12<b>${fmt(series.ao12[last] ?? null)}</b></span>`;
-  $('hint').textContent = HINTS[state]();
+  $('hint').textContent = HINTS[state](); touchState();
   const records = lastSolve ? newBests(s) : [];
   $('pb').innerHTML = records.length ? `<span>New best ${records.join(' and ')}</span>` : '';
   $('warn').value = data.warn || 'beep';
@@ -1460,7 +1591,7 @@ function showTask() {
   $('trainer').dataset.state = drillState;
   $('setup').innerHTML = setup ? setup.split(' ').map(m => `<span>${m}</span>`).join(' ') : '<span class="dim">Preparing case</span>';
   $('drillHint').textContent = { hold: 'Keep holding', ready: 'Let go to start', run: d.goal }[drillState] ??
-    (done ? (seen === 'before' ? 'Not counted, because you looked at the answer. ' : '') + 'Press space for the next case.' : 'Set up the cube, then hold space and let go to start.');
+    (done ? (seen === 'before' ? 'Not counted, because you looked at the answer. ' : '') + (touch.matches ? 'Tap here for the next case.' : 'Press space for the next case.') : touch.matches ? 'Set up the cube, then hold here and let go to start.' : 'Set up the cube, then hold space and let go to start.');
   const [name, hint, alg, detail] = drillCases(d)[i], { picture } = drillGroup(d);
   $('answer').innerHTML = seen ? `<div class="case">${casePictures(GUIDES[d.puzzle].size, picture, alg, detail)}<div><h3>${name}</h3><p>${hint}</p><code>${alg}</code></div></div>` : '';
   $('showAnswer').disabled = !!seen || drillState !== 'idle';
@@ -1528,12 +1659,14 @@ function warn(count) {
   } catch {}   // no sound device must never interrupt a solve
 }
 
+const touch = matchMedia('(pointer: coarse)');   // a finger is the main pointer: phones and tablets, never a computer with a mouse
+const phone = matchMedia('(pointer: coarse) and (max-width: 640px), (pointer: coarse) and (max-height: 500px)');   // same as the phone styles
 const HINTS = {
-  idle: () => note ? note : session().solves.length ? '' : matchMedia('(pointer: coarse)').matches ? 'Hold here, then let go to start' : 'Hold space, then let go to start',
-  arm: () => 'Let go to start inspection', inspect: () => 'Hold, then let go to start. Esc cancels.',
-  hold: () => 'Keep holding', ready: () => 'Let go to start', run: () => '', stopped: () => '',
+  idle: () => note ? note : session().solves.length ? '' : touch.matches ? 'Hold anywhere here, then let go' : 'Hold space, then let go to start',
+  arm: () => 'Let go to start inspection', inspect: () => touch.matches ? 'Hold, then let go to start' : 'Hold, then let go to start. Esc cancels.',
+  hold: () => 'Keep holding', ready: () => 'Let go to start', run: () => phone.matches ? 'Tap anywhere to stop' : '', stopped: () => '',
 };
-function setState(s) { if (s !== 'idle') note = ''; state = document.body.dataset.state = s; $('hint').textContent = HINTS[s](); }
+function setState(s) { if (s !== 'idle') note = ''; state = document.body.dataset.state = s; $('hint').textContent = HINTS[s](); touchState(); }
 // With everything else hidden, the running clock moves to the middle of the window. It keeps its place in the layout, so it returns exactly.
 function centerClock() {
   const t = $('time');
@@ -1632,7 +1765,7 @@ function deleteLast() {
   const s = session(), solve = s.solves.pop();
   if (!solve) return;
   removed = { id: s.id, solve };
-  note = `Deleted ${label(solve)}. Press Z to undo.`; changed();
+  note = `Deleted ${label(solve)}.${phone.matches ? '' : ' Press Z to undo.'}`; changed();
 }
 function undoDelete() {
   const s = removed && data.sessions.find(x => x.id === removed.id);
@@ -1820,6 +1953,63 @@ $('file').onchange = async e => {
     d.match ??= data.match; d.trainer ??= data.trainer; data = d; changed(); showColors(); nextScramble(); }
 };
 
+/* ---------- Phones and tablets ---------- */
+// Without a keyboard, undoing a delete and leaving inspection need a button of their own.
+function touchState() {
+  const b = $('touchAction'), text = !phone.matches ? '' : state === 'inspect' ? 'Cancel' : state === 'idle' && removed ? 'Undo delete' : '';
+  b.hidden = !text; b.textContent = text;
+  keepAwake(state !== 'idle' && state !== 'stopped');
+}
+// The screen must not switch itself off in the middle of a solve. Browsers allow this only on a secure page.
+let awake = null;
+function keepAwake(on) {
+  if (!touch.matches || on === !!awake) return;
+  if (on) awake = navigator.wakeLock?.request('screen').catch(() => null) ?? null;
+  else { awake.then(lock => lock?.release()); awake = null; }
+}
+$('touchAction').onclick = () => { if (state === 'inspect') cancel(); else if (state === 'idle') undoDelete(); };
+
+// The tap that stops a clock must not also press whatever comes back under the finger.
+let stopTap = false;
+addEventListener('pointerdown', () => { stopTap = touch.matches && (state === 'run' || drillState === 'run'); }, true);
+for (const type of ['mousedown', 'click'])
+  addEventListener(type, e => { if (stopTap) { e.preventDefault(); e.stopPropagation(); } }, true);
+
+addEventListener('pointerdown', e => {
+  if (!touch.matches || e.pointerType === 'mouse' || !e.isPrimary || stopTap) return;
+  if (phone.matches && $('net').contains(e.target)) press();   // the cube picture is part of the area to hold
+  if ($('drillPad').contains(e.target)) drillPress();
+});
+addEventListener('pointerup', e => { if (touch.matches && e.pointerType !== 'mouse' && $('trainer').open) drillRelease(); });
+addEventListener('pointercancel', () => { if (touch.matches && (drillState === 'hold' || drillState === 'ready')) drillReset(); });
+
+function showTab(solves) {
+  document.body.classList.toggle('solves', solves);
+  for (const b of $('tabs').querySelectorAll('[aria-pressed]')) b.setAttribute('aria-pressed', (b.dataset.tab === 'solves') === solves);
+}
+$('tabs').onclick = e => {
+  const tab = e.target.closest('button')?.dataset.tab;
+  if (!tab || state === 'run') return;
+  lostInput();
+  if (state === 'inspect') cancel();
+  if (tab === 'timer' || tab === 'solves') showTab(tab === 'solves');
+  else if (tab === 'more') $('more').showModal();
+  else $(tab === 'progress' ? 'openProgress' : 'openTrainer').click();
+};
+$('closeMore').onclick = () => $('more').close();
+$('more').onclick = e => { const id = e.target.dataset.open; if (id) { $('more').close(); $(id).click(); } };
+$('showCases').onclick = () => {
+  if (drillState !== 'idle' || justStopped()) return;
+  $('showCases').textContent = $('trainer').classList.toggle('cases-open') ? 'Done' : 'Choose cases';
+};
+// The session menu sits in the top bar on a phone, and beside the solves everywhere else.
+function placeSession() {
+  const bar = $('puzzles').parentNode, side = $('stats').parentNode, now = $('session').parentNode;
+  if (phone.matches && now !== bar) bar.append($('session'));
+  else if (!phone.matches && now !== side) { side.prepend($('session')); showTab(false); }
+}
+phone.addEventListener('change', () => { placeSession(); setState(state); if (task) showTask(); });
+
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyColors);
 
 // A second tab saved something: pick it up so neither tab overwrites the other.
@@ -1836,6 +2026,7 @@ addEventListener('storage', e => {
 
 $('event').replaceChildren(new Option('Other', ''), ...Object.entries(EVENTS).filter(([id]) => id !== '222' && id !== '333').map(([id, [name]]) => new Option(name, id)));
 $('event').options[0].hidden = true;
+if (phone.matches) placeSession();
 startWorker(); loadPicture(); setState('idle'); render(); nextScramble();
 </script>
 </body>
